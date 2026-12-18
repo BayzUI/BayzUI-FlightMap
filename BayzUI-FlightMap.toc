@@ -1,0 +1,56 @@
+## Interface: 16001
+## Title: BayzUI - Flight Map
+## Title-enUS: BayzUI - Flight Map
+## Title-koKR: BayzUI - Flight Map
+## Title-deDE: BayzUI - Flight Map
+## Title-frFR: BayzUI - Flight Map
+## Title-esES: BayzUI - Flight Map
+## Title-esMX: BayzUI - Flight Map
+## Title-ruRU: BayzUI - Flight Map
+## Title-zhCN: BayzUI - Flight Map
+## Title-zhTW: BayzUI - Flight Map
+## Notes: Dedicated flight master map. Shows gryphon, wyvern, bat and hippogryph flight points with name, cost and flight time in a clean, separate window without other addons' map icons.
+## Notes-enUS: Dedicated flight master map. Shows gryphon, wyvern, bat and hippogryph flight points with name, cost and flight time in a clean, separate window without other addons' map icons.
+## Notes-koKR: 비행 조련사(그리폰·와이번·박쥐·히포그리프)와 대화하면 다른 애드온 아이콘 없이 비행 지점과 목적지 이름·요금·소요 시간만 보이는 깔끔한 전용 지도 창을 띄웁니다.
+## Notes-deDE: Zeigt Flugpunkte mit Zielname, Kosten und Flugzeit in einem übersichtlichen, separaten Fenster ohne andere Karten-Icons.
+## Notes-frFR: Affiche les points de vol avec nom, coût et temps de vol dans une fenêtre dédiée et épurée.
+## Notes-esES: Muestra los puntos de vuelo con nombre, coste y tiempo de vuelo en una ventana limpia e independiente.
+## Notes-esMX: Muestra los puntos de vuelo con nombre, costo y tiempo de vuelo en una ventana limpia e independiente.
+## Notes-ruRU: Показывает точки полётов с названием, стоимостью и временем полёта в отдельном чистом окне без значков других аддонов.
+## Notes-zhCN: 与飞行管理员对话时在独立干净的窗口中显示飞行点、目的地名称、费用与飞行时间。
+## Notes-zhTW: 與飛行管理員對話時在獨立乾淨的視窗中顯示飛行點、目的地名稱、費用與飛行時間。
+## X-License: GPL-3.0
+## X-Website: https://github.com/BayzUI/BayzUI-FlightMap
+## Author: BayzUI
+## Version: 1.0.0
+## Category: BayzUI
+## X-Donate: https://buymeacoffee.com/qqhrqqhr2
+## IconTexture: Interface\AddOns\BayzUI-FlightMap\Media\Icon
+## AddonCompartmentFunc: BayzUI_FlightMap_OnAddonCompartmentClick
+## X-Curse-Project-ID: 1736991
+## SavedVariables: BayzUI_FlightMapDB, BayzUI_SharedData, BayzUI_ShareStore_FlightMap
+
+Libs\BayzUIGamePad\GamePad.lua
+Libs\BayzUISkin\Skin.lua
+Libs\BayzUIShare\Share.lua
+Core\Init.lua
+Core\UIKit.lua
+Core\Locales.lua
+Core\WorldMapDock.lua
+Data\RouteDistances.lua
+Data\ZoneLabels.lua
+Modules\FlightRouteEngine.lua
+UI\FlightBar.lua
+Libs\BayzUIMiniGames\MiniGames.lua
+Libs\BayzUIMiniGames\Games\Minesweeper.lua
+Libs\BayzUIMiniGames\Games\Memory.lua
+Libs\BayzUIMiniGames\Games\Puzzle.lua
+Libs\BayzUIMiniGames\Games\Solitaire.lua
+Libs\BayzUIMiniGames\Games\Sudoku.lua
+Libs\BayzUISettings\Settings.lua
+UI\FlightMapExtras.lua
+UI\FlightMapWindow.lua
+UI\LanguageDropdown.lua
+UI\OptionsWindow.lua
+UI\WorldMapPins.lua
+UI\WorldMapPinTemplate.xml

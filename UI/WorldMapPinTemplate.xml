@@ -1,0 +1,8 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Frame name="BayzUIFlightMapPinTemplate" virtual="true" mixin="BayzUIFlightMapPinMixin" enableMouse="true">
+        <Size x="14" y="14"/>
+        <Scripts>
+            <OnLoad method="OnLoad"/>
+        </Scripts>
+    </Frame>
+</Ui>
