@@ -116,6 +116,9 @@ function SettingsDialog.syncAllLocaleUI()
     if ns.RefreshWorldMap then
         ns.RefreshWorldMap()
     end
+    if ns.SyncFlightBarMiniGames then
+        ns.SyncFlightBarMiniGames()
+    end
 end
 ns.RefreshAllLocaleUI = SettingsDialog.syncAllLocaleUI
 
@@ -134,6 +137,45 @@ local function tipOf(key, subKey)
             or (subKey and L[subKey])
             or nil
     end
+end
+
+local function flightLiveSummary()
+    local line1, line2 = {}, {}
+    local totalNodes, reachNodes = 0, 0
+    if ns.snap and type(ns.snap.list) == "table" then
+        for _, nd in ipairs(ns.snap.list) do
+            if not nd.placeholder then
+                totalNodes = totalNodes + 1
+                if nd.type == "REACHABLE" then reachNodes = reachNodes + 1 end
+            end
+        end
+    end
+    line1[#line1 + 1] = string.format(tr("지점: %d/%d", "Nodes: %d/%d"), reachNodes, totalNodes)
+    local flight = ns.GetActiveFlightStatus and ns.GetActiveFlightStatus()
+    if flight and flight.dest then
+        local shortDest = (ns.ExtractShortStationName and ns.ExtractShortStationName(flight.dest)) or flight.dest
+        local eta = (flight.remain and ns.FormatSecondsAsClock and ns.FormatSecondsAsClock(flight.remain)) or "-"
+        line1[#line1 + 1] = string.format(tr("비행 중: %s (%s)", "Flying: %s (%s)"), tostring(shortDest), eta)
+    else
+        line1[#line1 + 1] = tr("비행 중: 대기", "Flying: idle")
+    end
+    local rec = 0
+    if ns.FlightMapWindow and ns.FlightMapWindow.countRecordedFlightTimes then
+        rec = ns.FlightMapWindow.countRecordedFlightTimes()
+    elseif ns.DB and type(ns.DB.times) == "table" then
+        for _, v in pairs(ns.DB.times) do
+            if type(v) == "number" and v > 0 then rec = rec + 1 end
+        end
+    end
+    line2[#line2 + 1] = string.format(tr("기록: %d개", "Recorded: %d"), rec)
+    local trip = ns.SmartRouter and ns.SmartRouter.GetActiveTrip and ns.SmartRouter.GetActiveTrip() or nil
+    if trip and (trip.nodeName or trip.label) then
+        local dest = (ns.ExtractShortStationName and ns.ExtractShortStationName(trip.nodeName or trip.label)) or (trip.nodeName or trip.label)
+        line2[#line2 + 1] = tr("추천 경로: ", "Smart Trip: ") .. tostring(dest)
+    else
+        line2[#line2 + 1] = tr("추천 경로: 없음", "Smart Trip: none")
+    end
+    return table.concat(line1, "  ·  ") .. "\n" .. table.concat(line2, "  ·  ")
 end
 
 local function ensureWindow()
@@ -195,6 +237,8 @@ local function ensureWindow()
                         column = 1,
                         text = function() return L.HEAD_BASIC end,
                         rows = {
+                            { kind = "note", key = "liveSummary", lines = 2,
+                                text = flightLiveSummary },
                             { kind = "choice", key = "lang", list = true,
                                 text = function() return L.OPT_LANG end,
                                 options = langOptions,
@@ -231,12 +275,28 @@ local function ensureWindow()
                         text = function() return L.HEAD_FLIGHT end,
                         rows = {
                             toggleRow("flightBar", "OPT_BAR", "OPT_BAR_SUB"),
+                            { kind = "toggle", key = "flightBarMiniGames",
+                                text = { "비행 바에 미니게임 바로가기 표시", "Show Mini Games button on Flight Bar" },
+                                tip = { "비행 중 진행 바 옆에 1클릭 미니게임 실행 버튼을 표시합니다.", "Shows a 1-click Mini Games quick-launch pill beside the active flight bar." },
+                                hidden = function() return type(rawget(_G, "BayzUI_MiniGames")) ~= "table" end,
+                                get = function() return not ns.DB or ns.DB.flightBarMiniGames ~= false end,
+                                set = function(v)
+                                    if ns.DB then ns.DB.flightBarMiniGames = v and true or false end
+                                    commitBarSetting()
+                                end },
                             toggleRow("arrivalAlert", "OPT_ALERT"),
                             toggleRow("soonAlert", "OPT_SOON"),
                             { kind = "action", key = "preview",
                                 text = { "비행 지도 미리보기 (/bzfl preview)", "Open Flight Map Preview" },
                                 hidden = function() return type(ns.OpenPreview) ~= "function" end,
                                 run = function() if ns.OpenPreview then ns.OpenPreview("kal") end end },
+                            { kind = "action", key = "minigames", tone = "gold",
+                                text = { "미니게임 (/bzgames)", "Mini Games (/bzgames)" },
+                                hidden = function() return type(rawget(_G, "BayzUI_MiniGames")) ~= "table" end,
+                                run = function()
+                                    local mg = rawget(_G, "BayzUI_MiniGames")
+                                    if type(mg) == "table" and type(mg.Toggle) == "function" then pcall(mg.Toggle) end
+                                end },
                             { kind = "action", key = "restoreDefault",
                                 text = function() return L.BTN_DEFAULT or tr("기본 비행 지도로 열기", "Use Default Flight Frame") end,
                                 hidden = function() return not currentState.open end,

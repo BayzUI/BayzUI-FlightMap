@@ -312,39 +312,41 @@ function WorldMapPinProvider.syncToggle()
     end
 end
 
-function WorldMapPinProvider.constructSmallBtn(parent, width, height, text, onClick)
+function WorldMapPinProvider.constructSmallBtn(parent, width, height, text, onClick, tone)
     local buttonWidget = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     buttonWidget:SetSize(width, height)
-    if buttonWidget.SetBackdrop then
-        ns.UIKit:ApplyBackdrop(buttonWidget, 1, 1)
-        buttonWidget:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.96)
-        buttonWidget:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
-        if ns.Skin then ns.Skin.Button(buttonWidget) end
-    end
     local labelRegion = buttonWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     labelRegion:SetPoint("CENTER")
     labelRegion:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
     labelRegion:SetText(text or "")
     buttonWidget.label = labelRegion
+    if buttonWidget.SetBackdrop then
+        ns.UIKit:ApplyBackdrop(buttonWidget, 1, 1)
+        buttonWidget:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.96)
+        buttonWidget:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
+        if ns.Skin then ns.Skin.Button(buttonWidget, tone) end
+    end
 
     function buttonWidget:SetText(txt)
         labelRegion:SetText(txt or "")
-        ns.UIKit:FitFontString(labelRegion, width - 8, 1)
+        local curW = (self.GetWidth and self:GetWidth()) or width
+        ns.UIKit:FitFontString(labelRegion, math.max(12, curW - 8), 1)
     end
-    buttonWidget:SetScript("OnEnter", function(self)
-        if self.SetBackdropBorderColor then
+    buttonWidget:HookScript("OnEnter", function(self)
+        if not ns.Skin and self.SetBackdropBorderColor then
             self:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
         end
     end)
-    buttonWidget:SetScript("OnLeave", function(self)
+    buttonWidget:HookScript("OnLeave", function(self)
+        labelRegion:SetPoint("CENTER", 0, 0)
         if self.UpdateActiveStyle then
             self:UpdateActiveStyle()
-        elseif self.SetBackdropBorderColor then
+        elseif not ns.Skin and self.SetBackdropBorderColor then
             self:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
         end
     end)
-    buttonWidget:SetScript("OnMouseDown", function() labelRegion:SetPoint("CENTER", 1, -1) end)
-    buttonWidget:SetScript("OnMouseUp", function() labelRegion:SetPoint("CENTER", 0, 0) end)
+    buttonWidget:HookScript("OnMouseDown", function() labelRegion:SetPoint("CENTER", 1, -1) end)
+    buttonWidget:HookScript("OnMouseUp", function() labelRegion:SetPoint("CENTER", 0, 0) end)
     buttonWidget:SetScript("OnClick", onClick)
     return buttonWidget
 end
@@ -439,6 +441,7 @@ function WorldMapPinProvider.buildMapToggle()
     WorldMapFilterPopover:SetClampedToScreen(true)
     WorldMapFilterPopover:EnableMouse(true)
     WorldMapFilterPopover:SetPoint("BOTTOMLEFT", panelFrameEntry, "BOTTOMRIGHT", 6, 0)
+    if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "BayzUIFlightMapWorldPopover") end
     if WorldMapFilterPopover.SetBackdrop then
         ns.UIKit:ApplyBackdrop(WorldMapFilterPopover)
         WorldMapFilterPopover:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.96)
@@ -459,18 +462,35 @@ function WorldMapPinProvider.buildMapToggle()
     headerLine:SetColorTexture(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
     if ns.Skin then ns.Skin.Header(WorldMapFilterPopover, headerLine, headerBg) end
 
-    local dismissBtn = WorldMapPinProvider.constructSmallBtn(WorldMapFilterPopover, 20, 20, "X", function() WorldMapFilterPopover:Hide() end)
+    local dismissBtn = WorldMapPinProvider.constructSmallBtn(WorldMapFilterPopover, 20, 20, "×", function() WorldMapFilterPopover:Hide() end, "red")
     dismissBtn:SetPoint("TOPRIGHT", -5, -5)
+    dismissBtn.label:SetTextColor(1, 1, 1)
+    local look = rawget(_G, "BayzUILook")
+    if type(look) == "table" and type(look.ControlIcon) == "function" then
+        pcall(look.ControlIcon, dismissBtn, "close", 11, dismissBtn.label, true)
+    end
+    dismissBtn:HookScript("OnEnter", function(self) self.label:SetTextColor(1, 1, 1) end)
+    dismissBtn:HookScript("OnLeave", function(self) self.label:SetTextColor(1, 0.96, 0.95) end)
 
-    local cfgBtn = WorldMapPinProvider.constructSmallBtn(WorldMapFilterPopover, 44, 20, "설정", function()
+    local function localizedConfigText(ltVal)
+        local hasKo = ltVal and (ltVal.alliance == "얼라이언스")
+        local code = hasKo and "koKR" or (ns.GetActiveLocaleKey and ns.GetActiveLocaleKey()) or (GetLocale and GetLocale())
+        return panelText(code, "설정", "Config", { "Optionen", "Options", "Opciones", "Настройки", "设置", "設定" })
+    end
+
+    local cfgBtn = WorldMapPinProvider.constructSmallBtn(WorldMapFilterPopover, 44, 20, localizedConfigText(WorldMapPinProvider.resolveText()), function()
         if ns.ToggleSettingsPopup then ns.ToggleSettingsPopup() end
     end)
     cfgBtn:SetPoint("RIGHT", dismissBtn, "LEFT", -3, 0)
+    if ns.UIKit and ns.UIKit.SizeButtonToText then
+        ns.UIKit:SizeButtonToText(cfgBtn, cfgBtn.label, 44, 118, 14)
+    end
 
     local popTitle = WorldMapFilterPopover:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     popTitle:SetPoint("TOPLEFT", 10, -9)
     popTitle:SetPoint("RIGHT", cfgBtn, "LEFT", -6, 0)
     popTitle:SetJustifyH("LEFT")
+    if popTitle.SetWordWrap then popTitle:SetWordWrap(false) end
     popTitle:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
     popTitle:SetText("BayzUI - Flight Map")
 
@@ -501,7 +521,9 @@ function WorldMapPinProvider.buildMapToggle()
         WorldMapFilterButton.fid = fid
         function WorldMapFilterButton:UpdateActiveStyle()
             local active = WorldMapPinProvider.presentFaction(self.fid) and WorldMapPinProvider.isFeatureEnabled()
-            if self.SetBackdropColor then
+            if ns.Skin and ns.Skin.Select then
+                ns.Skin.Select(self, active)
+            elseif self.SetBackdropColor then
                 if active then
                     self:SetBackdropColor(STYLE.accent[1] * 0.24, STYLE.accent[2] * 0.24, STYLE.accent[3] * 0.24, 0.96)
                     self:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
@@ -521,13 +543,25 @@ function WorldMapPinProvider.buildMapToggle()
 
     function WorldMapFilterPopover:RefreshPopover()
         local ltVal = WorldMapPinProvider.resolveText()
-        local hasKo = (ltVal.alliance == "얼라이언스")
-        cfgBtn:SetText(panelText(hasKo and "koKR" or (ns.GetActiveLocaleKey and ns.GetActiveLocaleKey()), "설정", "Config", { "Optionen", "Options", "Opciones", "Настройки", "设置", "設定" }))
+        cfgBtn.label:SetText(localizedConfigText(ltVal))
+        if ns.UIKit and ns.UIKit.SizeButtonToText then
+            ns.UIKit:SizeButtonToText(cfgBtn, cfgBtn.label, 44, 118, 14)
+        else
+            local getW = cfgBtn.label.GetUnboundedStringWidth or cfgBtn.label.GetStringWidth
+            local tw = (type(getW) == "function" and tonumber(getW(cfgBtn.label))) or 36
+            cfgBtn:SetWidth(math.max(44, math.min(118, math.ceil(tw + 14))))
+        end
+        local popW = math.max(256, (cfgBtn:GetWidth() or 44) + 184)
+        WorldMapFilterPopover:SetWidth(popW)
         presentLabel:SetText(ltVal.toggle or "Flight masters")
-        ns.UIKit:FitFontString(presentLabel, 256 - 32 - 10, 1)
+        ns.UIKit:FitFontString(presentLabel, popW - 42, 1)
         presentCheck:SetChecked(WorldMapPinProvider.isFeatureEnabled())
         local labels = { [2] = ltVal.alliance, [1] = ltVal.horde, [0] = ltVal.neutral }
-        for _, WorldMapFilterButton in ipairs(factionBtns) do
+        local fBtnW = math.floor((popW - 28) / 3)
+        for entryIndex, WorldMapFilterButton in ipairs(factionBtns) do
+            WorldMapFilterButton:SetWidth(fBtnW)
+            WorldMapFilterButton:ClearAllPoints()
+            WorldMapFilterButton:SetPoint("TOPLEFT", 8 + (entryIndex - 1) * (fBtnW + 6), -62)
             WorldMapFilterButton:SetText(labels[WorldMapFilterButton.fid] or "")
             WorldMapFilterButton:UpdateActiveStyle()
         end

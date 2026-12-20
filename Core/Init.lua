@@ -93,6 +93,7 @@ ns.defaults = {
     scale             = 1.0,
     alpha             = 1.0,
     flightBar         = true,
+    flightBarMiniGames = true,
     arrivalAlert      = true,
     soonAlert         = false,
     soonAlertSeconds  = 15,
@@ -257,51 +258,76 @@ function ns.FormatCopperAsCoinString(cost, size)
     return table.concat(parts, " ")
 end
 
-function ns.SetFontSize(fs, size)
+function ns.SetFontSize(fs, size, flags)
+    if not fs then return end
+    local h = tonumber(size) or 12
+    local look = rawget(_G, "BayzUILook")
+    if type(look) == "table" and type(look.Text) == "function" then
+        local kind = (type(flags) == "string" and flags:find("OUTLINE", 1, true)) and "outline" or "none"
+        if fs.GetFontObject and not fs:GetFontObject() and _G.GameFontHighlightSmall and fs.SetFontObject then
+            pcall(fs.SetFontObject, fs, _G.GameFontHighlightSmall)
+        end
+        if fs.SetTextScale then pcall(fs.SetTextScale, fs, 1) end
+        if pcall(look.Text, fs, kind, { height = h }) then return end
+    end
     local foVal = _G.GameFontHighlightSmall
-    if foVal and foVal.GetFont and fs and fs.SetFont then
-        local file, _, flags = foVal:GetFont()
-        if file then fs:SetFont(file, size, flags or "") end
+    if fs.SetTextScale and (not flags or flags == "") then
+        local _, baseH = (fs.GetFont and fs:GetFont())
+        if not baseH and foVal and foVal.GetFont then _, baseH = foVal:GetFont() end
+        if type(baseH) == "number" and baseH > 0 then
+            pcall(fs.SetTextScale, fs, max(0.5, min(2.5, h / baseH)))
+            return
+        end
+    end
+    if foVal and foVal.GetFont and fs.SetFont then
+        local file, _, baseFlags = foVal:GetFont()
+        if file then fs:SetFont(file, h, flags or baseFlags or "") end
     end
 end
 
 function ns.CreateStyledButton(parent, w, h, isAccent, onClick)
     local buttonWidget = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     buttonWidget:SetSize(w, h)
+    local formatLocalizedLabel = buttonWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    formatLocalizedLabel:SetPoint("CENTER", 0, 0)
+    buttonWidget.label = formatLocalizedLabel
     if buttonWidget.SetBackdrop then
         buttonWidget:SetBackdrop(ns.LABEL_BACKDROP)
         if ns.Skin then ns.Skin.Button(buttonWidget, isAccent and "green") end
     end
-    local formatLocalizedLabel = buttonWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    formatLocalizedLabel:SetPoint("CENTER", 0, 0)
-    buttonWidget.label = formatLocalizedLabel
     local function applyNormalButtonLook()
-        if not buttonWidget.SetBackdropColor then return end
+        if isAccent then
+            formatLocalizedLabel:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+        else
+            formatLocalizedLabel:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
+        end
+        if ns.Skin or not buttonWidget.SetBackdropColor then return end
         if isAccent then
             buttonWidget:SetBackdropColor(0.14, 0.22, 0.34, 0.96)
             buttonWidget:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
-            formatLocalizedLabel:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
         else
             buttonWidget:SetBackdropColor(STYLE.bgSecondary[1], STYLE.bgSecondary[2], STYLE.bgSecondary[3], 0.96)
             buttonWidget:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
-            formatLocalizedLabel:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
         end
     end
     applyNormalButtonLook()
-    buttonWidget:SetScript("OnEnter", function(self)
-        if not self.SetBackdropColor then return end
+    buttonWidget:HookScript("OnEnter", function(self)
+        if ns.Skin or not self.SetBackdropColor then return end
         self:SetBackdropColor(0.20, 0.29, 0.42, 1)
         self:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
     end)
-    buttonWidget:SetScript("OnLeave", applyNormalButtonLook)
+    buttonWidget:HookScript("OnLeave", function()
+        formatLocalizedLabel:SetPoint("CENTER", 0, 0)
+        applyNormalButtonLook()
+    end)
 
     function buttonWidget:SetText(txt)
         formatLocalizedLabel:SetText(txt or "")
         ns.UIKit:FitFontString(formatLocalizedLabel, buttonWidget:GetWidth() - 8, 1)
     end
     function buttonWidget:GetText() return formatLocalizedLabel:GetText() end
-    buttonWidget:SetScript("OnMouseDown", function() formatLocalizedLabel:SetPoint("CENTER", 1, -1) end)
-    buttonWidget:SetScript("OnMouseUp", function() formatLocalizedLabel:SetPoint("CENTER", 0, 0) end)
+    buttonWidget:HookScript("OnMouseDown", function() formatLocalizedLabel:SetPoint("CENTER", 1, -1) end)
+    buttonWidget:HookScript("OnMouseUp", function() formatLocalizedLabel:SetPoint("CENTER", 0, 0) end)
     if onClick then buttonWidget:SetScript("OnClick", onClick) end
     return buttonWidget
 end

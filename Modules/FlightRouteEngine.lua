@@ -394,6 +394,23 @@ function FlightRouteEngine.clientLocale()
     return loc
 end
 
+local MIN_SHARED_FLIGHT_SECS = 5
+local MAX_SHARED_FLIGHT_SECS = 1200
+local MAX_BLEND_DRIFT = 0.35
+local CORROBORATE_TOLERANCE = 0.20
+local pendingTimeReports = {}
+
+local function medianNumber(list)
+    local copy = {}
+    for i = 1, #list do copy[i] = list[i] end
+    table.sort(copy)
+    local n = #copy
+    if n == 0 then return nil end
+    local mid = floor((n + 1) / 2)
+    if n % 2 == 1 then return copy[mid] end
+    return floor((copy[mid] + copy[mid + 1]) / 2 + 0.5)
+end
+
 function FlightRouteEngine.countUsedSharedTimes()
     local store = ns.Share and type(ns.Share.Store) == "function" and ns.Share.Store("T")
     if type(store) ~= "table" then return 0 end
@@ -404,7 +421,7 @@ function FlightRouteEngine.countUsedSharedTimes()
     local n = 0
     for key, secs in pairs(store) do
         secs = tonumber(secs)
-        if type(key) == "string" and secs and secs >= 5 and secs <= 3600 then
+        if type(key) == "string" and secs and secs >= MIN_SHARED_FLIGHT_SECS and secs <= MAX_SHARED_FLIGHT_SECS then
             local inUse
             if FlightRouteEngine.isNodeKey(key) then
                 inUse = not nodeTimes[key]
@@ -427,14 +444,14 @@ if ns.Share and ns.Share.RegisterKind then
             local db = ns.DB
             if type(db) ~= "table" then return out end
             for key, secs in pairs(type(db.nodeTimes) == "table" and db.nodeTimes or {}) do
-                if type(secs) == "number" and secs >= 5 and secs <= 3600 and FlightRouteEngine.isNodeKey(key) then
+                if type(secs) == "number" and secs >= MIN_SHARED_FLIGHT_SECS and secs <= MAX_SHARED_FLIGHT_SECS and FlightRouteEngine.isNodeKey(key) then
                     out[#out + 1] = "n" .. math.floor(secs + 0.5) .. "," .. key
                 end
             end
 
             local lang = FlightRouteEngine.clientLocale()
             for key, secs in pairs(type(db.times) == "table" and db.times or {}) do
-                if type(key) == "string" and type(secs) == "number" and secs >= 5 and secs <= 3600
+                if type(key) == "string" and type(secs) == "number" and secs >= MIN_SHARED_FLIGHT_SECS and secs <= MAX_SHARED_FLIGHT_SECS
                     and not key:find("[;~]") then
                     local route = key:gsub(" | ", "~")
                     local body = lang .. "," .. math.floor(secs + 0.5) .. "," .. route
@@ -443,7 +460,8 @@ if ns.Share and ns.Share.RegisterKind then
             end
             return out
         end,
-        receive = function(body)
+        receive = function(body, hash)
+            if type(body) ~= "string" or (issecretvalue and issecretvalue(body)) then return false end
             local secs, key = body:match("^n(%d+),(.+)$")
             if secs then
                 if not FlightRouteEngine.isNodeKey(key) then return false end
@@ -461,13 +479,67 @@ if ns.Share and ns.Share.RegisterKind then
                 end
             end
             secs = tonumber(secs)
-            if not secs or secs < 5 or secs > 3600 then return false end
+            if not secs or secs ~= floor(secs) or secs < MIN_SHARED_FLIGHT_SECS or secs > MAX_SHARED_FLIGHT_SECS then
+                return false
+            end
             local store = ns.Share.Store("T")
-
             local old = tonumber(store[key])
-            if old and math.abs(old - secs) <= 2 then return false end
-            store[key] = secs
-            return true
+            if not old or old < MIN_SHARED_FLIGHT_SECS or old > MAX_SHARED_FLIGHT_SECS then
+                local seed = type(ns.Share.Seed) == "function" and ns.Share.Seed("flightTimes")
+                local sv = seed and tonumber(seed[key])
+                if sv and sv >= MIN_SHARED_FLIGHT_SECS and sv <= MAX_SHARED_FLIGHT_SECS then
+                    old = sv
+                else
+                    old = nil
+                end
+            end
+
+            if not old then
+                store[key] = secs
+                pendingTimeReports[key] = nil
+                return true
+            end
+
+            if abs(old - secs) <= 2 then return false end
+
+            local relDiff = abs(secs - old) / old
+            if relDiff <= MAX_BLEND_DRIFT then
+                -- Within 35% of known route duration: weighted median/blend (existing weighted 2:1)
+                local blended = floor((old * 2 + secs) / 3 + 0.5)
+                if abs(blended - old) < 1 then return false end
+                store[key] = blended
+                pendingTimeReports[key] = nil
+                return true
+            end
+
+            -- Diverges >35% from known duration: require >=2 distinct corroborating reports within 20%
+            local bucket = pendingTimeReports[key]
+            if not bucket then
+                bucket = {}
+                pendingTimeReports[key] = bucket
+            end
+            local tag = (type(hash) == "string" and hash ~= "") and hash or nil
+            if tag then
+                for i = 1, #bucket do
+                    if bucket[i].tag == tag then return false end
+                end
+            end
+            local agreeing = { secs }
+            for i = 1, #bucket do
+                local prev = bucket[i].secs
+                if abs(prev - secs) / max(prev, secs) <= CORROBORATE_TOLERANCE then
+                    agreeing[#agreeing + 1] = prev
+                end
+            end
+            if #agreeing >= 2 then
+                local med = medianNumber(agreeing)
+                store[key] = med or secs
+                pendingTimeReports[key] = nil
+                return true
+            end
+            if #bucket >= 6 then table.remove(bucket, 1) end
+            bucket[#bucket + 1] = { secs = secs, tag = tag }
+            return false
         end,
 
         describe = function(body)
@@ -596,3 +668,588 @@ ns.TooExpensive = ns.IsRouteFareUnaffordable
 FlightRouteEngine.IsRouteFareUnaffordable = ns.IsRouteFareUnaffordable
 ns.PopulateFlightNodesFromAPI = ns.PopulateFlightNodesFromAPI
 FlightRouteEngine.PopulateFlightNodesFromAPI = ns.PopulateFlightNodesFromAPI
+
+local SmartRouter = ns.SmartRouter or {}
+ns.SmartRouter = SmartRouter
+
+local activeTrip = nil
+local tripListeners = {}
+
+local FACTION_NEUTRAL = (Enum and Enum.FlightPathFaction and Enum.FlightPathFaction.Neutral) or 0
+local FACTION_HORDE = (Enum and Enum.FlightPathFaction and Enum.FlightPathFaction.Horde) or 1
+local FACTION_ALLIANCE = (Enum and Enum.FlightPathFaction and Enum.FlightPathFaction.Alliance) or 2
+
+local CITY_CONTINENTS = {
+    [1453] = 1415, [1455] = 1415, [1458] = 1415,
+    [1454] = 1414, [1456] = 1414, [1457] = 1414,
+}
+local INSTANCE_CONTINENTS = { [0] = 1415, [1] = 1414 }
+
+local function isSecret(v)
+    return issecretvalue and issecretvalue(v) or false
+end
+
+local function makeVec2(x, y)
+    if type(CreateVector2D) == "function" then
+        local ok, v = pcall(CreateVector2D, x, y)
+        if ok and v then return v end
+    end
+    return { x = x, y = y, GetXY = function(self) return self.x, self.y end }
+end
+
+local function unpackVec2(v)
+    if type(v) ~= "table" or isSecret(v) then return nil, nil end
+    local x, y
+    if type(v.GetXY) == "function" then
+        local ok, a, b = pcall(v.GetXY, v)
+        if ok then x, y = a, b end
+    end
+    if x == nil or y == nil then x, y = v.x, v.y end
+    if resolveFiniteNumber(x) and resolveFiniteNumber(y) then
+        return x, y
+    end
+    return nil, nil
+end
+
+local function resolveMapContinent(mapID)
+    if not resolveFiniteNumber(mapID) then return nil end
+    if mapID == 1415 or mapID == 1414 then return mapID end
+    if CITY_CONTINENTS[mapID] then return CITY_CONTINENTS[mapID] end
+    if type(ns.ZONE_LABELS) == "table" then
+        if ns.ZONE_LABELS[1415] and ns.ZONE_LABELS[1415][mapID] then return 1415 end
+        if ns.ZONE_LABELS[1414] and ns.ZONE_LABELS[1414][mapID] then return 1414 end
+    end
+    if C_Map and type(C_Map.GetMapInfo) == "function" then
+        local cur = mapID
+        for _ = 1, 10 do
+            if not resolveFiniteNumber(cur) or cur == 0 then break end
+            local ok, info = pcall(C_Map.GetMapInfo, cur)
+            if not ok or type(info) ~= "table" then break end
+            if info.mapType == CONTINENT then return cur end
+            if resolveFiniteNumber(info.mapType) and info.mapType < CONTINENT then break end
+            cur = info.parentMapID
+        end
+    end
+    return nil
+end
+
+local function mapToWorld(mapID, x, y)
+    if not (resolveFiniteNumber(mapID) and resolveFiniteNumber(x) and resolveFiniteNumber(y)) then return nil end
+    if not (C_Map and type(C_Map.GetWorldPosFromMapPos) == "function") then return nil end
+    local ok, instID, pos = pcall(C_Map.GetWorldPosFromMapPos, mapID, makeVec2(x, y))
+    if not ok or not resolveFiniteNumber(instID) then return nil end
+    local wx, wy = unpackVec2(pos)
+    if wx and wy then return instID, wx, wy end
+    return nil
+end
+
+local function projectToContinent(destMapID, destX, destY, targetCont, dInst, dwx, dwy)
+    if destMapID == targetCont then return destX, destY end
+    if dInst and dwx and dwy and C_Map and type(C_Map.GetMapPosFromWorldPos) == "function" then
+        local ok, onMap, pos = pcall(C_Map.GetMapPosFromWorldPos, dInst, makeVec2(dwx, dwy), targetCont)
+        if ok and (onMap == nil or onMap == targetCont) then
+            local cx, cy = unpackVec2(pos)
+            if cx and cy and cx >= -0.01 and cx <= 1.01 and cy >= -0.01 and cy <= 1.01 then
+                return cx, cy
+            end
+        end
+    end
+    if C_Map and type(C_Map.GetMapRectOnMap) == "function" then
+        local ok, x0, x1, y0, y1 = pcall(C_Map.GetMapRectOnMap, destMapID, targetCont)
+        if ok and resolveFiniteNumber(x0) and resolveFiniteNumber(x1) and resolveFiniteNumber(y0) and resolveFiniteNumber(y1)
+            and x1 > x0 and y1 > y0 then
+            return x0 + destX * (x1 - x0), y0 + destY * (y1 - y0)
+        end
+    end
+    return nil, nil
+end
+
+local function getPlayerPos()
+    if not (C_Map and type(C_Map.GetBestMapForUnit) == "function") then return nil end
+    local okM, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+    if not okM or not resolveFiniteNumber(mapID) then return nil end
+    local px, py
+    if type(C_Map.GetPlayerMapPosition) == "function" then
+        local okP, pos = pcall(C_Map.GetPlayerMapPosition, mapID, "player")
+        if okP then px, py = unpackVec2(pos) end
+    end
+    if px == 0 and py == 0 then px, py = nil, nil end
+    return mapID, px, py
+end
+
+local function isFactionAllowed(nodeFaction, playerFac)
+    if nodeFaction == nil or nodeFaction == FACTION_NEUTRAL then return true end
+    if playerFac == "Alliance" then return nodeFaction ~= FACTION_HORDE end
+    if playerFac == "Horde" then return nodeFaction ~= FACTION_ALLIANCE end
+    return true
+end
+
+local function isTransportNode(info)
+    local atlas = info.atlasName or info.textureKit
+    return type(atlas) == "string" and atlas:find("Continent", 1, true) ~= nil
+end
+
+local function collectNodesForContinent(contMapID, fallbackMapID, opts)
+    local raw = type(opts) == "table" and type(opts.nodes) == "table" and opts.nodes or nil
+    local usedMap = contMapID or fallbackMapID
+    if not raw and C_TaxiMap and type(C_TaxiMap.GetTaxiNodesForMap) == "function" then
+        if contMapID then
+            local ok, list = pcall(C_TaxiMap.GetTaxiNodesForMap, contMapID)
+            if ok and type(list) == "table" and #list > 0 then
+                raw = list
+                usedMap = contMapID
+            end
+        end
+        if (not raw or #raw == 0) and fallbackMapID and fallbackMapID ~= contMapID then
+            local ok, list = pcall(C_TaxiMap.GetTaxiNodesForMap, fallbackMapID)
+            if ok and type(list) == "table" and #list > 0 then
+                raw = list
+                usedMap = fallbackMapID
+            end
+        end
+    end
+    if (not raw or #raw == 0) and ns.DB and type(ns.DB.knownNodes) == "table" and usedMap then
+        raw = ns.DB.knownNodes[usedMap]
+    end
+    if type(raw) ~= "table" then return {}, usedMap end
+
+    local playerFac = type(UnitFactionGroup) == "function" and select(2, pcall(UnitFactionGroup, "player")) or nil
+    if isSecret(playerFac) then playerFac = nil end
+    local includeUndiscovered = type(opts) == "table" and opts.includeUndiscovered == true
+    local out = {}
+    local seen = {}
+    for _, info in ipairs(raw) do
+        if type(info) == "table" then
+            local name = info.name
+            if type(name) == "string" and not isSecret(name) and name ~= ""
+                and not name:lower():find("^zz")
+                and not isTransportNode(info)
+                and not (ns.IsPlaceholderFlightNode and ns.IsPlaceholderFlightNode(info))
+                and isFactionAllowed(info.faction, playerFac)
+                and (includeUndiscovered or info.isUndiscovered ~= true) then
+                local nx, ny = unpackVec2(info.position)
+                if not nx and resolveFiniteNumber(info.x) and resolveFiniteNumber(info.y) then
+                    nx, ny = info.x, info.y
+                end
+                if nx and ny and nx >= 0 and nx <= 1 and ny >= 0 and ny <= 1 then
+                    local key = (resolveFiniteNumber(info.nodeID) and info.nodeID > 0) and info.nodeID or name
+                    if not seen[key] then
+                        seen[key] = true
+                        out[#out + 1] = {
+                            nodeID = resolveFiniteNumber(info.nodeID) and info.nodeID > 0 and info.nodeID or nil,
+                            name = name,
+                            x = nx,
+                            y = ny,
+                            faction = info.faction,
+                        }
+                    end
+                end
+            end
+        end
+    end
+    return out, usedMap
+end
+
+function SmartRouter.ShortestRouteYards(fromID, toID)
+    if not (resolveFiniteNumber(fromID) and resolveFiniteNumber(toID)) then return nil end
+    if fromID == toID then return 0 end
+    local paths = BayzUIFlightMapRouteDistances
+    if type(paths) ~= "table" or type(paths[fromID]) ~= "table" then return nil end
+
+    local dist = { [fromID] = 0 }
+    local visited = {}
+    for _ = 1, 200 do
+        local u, best = nil, math.huge
+        for nodeID, d in pairs(dist) do
+            if not visited[nodeID] and d < best then
+                u, best = nodeID, d
+            end
+        end
+        if not u then break end
+        if u == toID then return best end
+        visited[u] = true
+        local edges = paths[u]
+        if type(edges) == "table" then
+            for v, yards in pairs(edges) do
+                if not visited[v] and resolveFiniteNumber(yards) and yards > 0 then
+                    local alt = best + yards
+                    if alt < (dist[v] or math.huge) then
+                        dist[v] = alt
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function estimateTripETA(originNode, destNode, contMapID, nodeMapID)
+    if not (originNode and destNode) then return nil end
+    if originNode.nodeID and destNode.nodeID and originNode.nodeID == destNode.nodeID then return nil end
+    local playerFac = type(UnitFactionGroup) == "function" and select(2, pcall(UnitFactionGroup, "player")) or "?"
+    if isSecret(playerFac) then playerFac = "?" end
+    local speedKey = tostring(contMapID or nodeMapID or "taxi") .. ":" .. tostring(playerFac or "?")
+    local speed = ns.DB and type(ns.DB.flightSpeeds) == "table" and ns.DB.flightSpeeds[speedKey]
+    if not resolveFiniteNumber(speed) or speed < 8 or speed > 120 then speed = 30.4 end
+    local mult = FlightRouteEngine.resolveFlightSpeedMultiplier()
+
+    local yards
+    if originNode.nodeID and destNode.nodeID then
+        yards = SmartRouter.ShortestRouteYards(originNode.nodeID, destNode.nodeID)
+    end
+    if resolveFiniteNumber(yards) and yards > 0 then
+        local dur = yards / (speed * mult)
+        if resolveFiniteNumber(dur) and dur > 0 and dur <= 3600 then
+            return max(1, floor(dur + 0.5))
+        end
+    end
+
+    local oInst, owx, owy = mapToWorld(nodeMapID, originNode.x, originNode.y)
+    local dInst, dwx, dwy = mapToWorld(nodeMapID, destNode.x, destNode.y)
+    if oInst and dInst and oInst == dInst and owx and dwx then
+        local dx, dy = dwx - owx, dwy - owy
+        local euclid = math.sqrt(dx * dx + dy * dy)
+        if euclid > 10 then
+            local dur = (euclid * 1.15) / (speed * mult)
+            if resolveFiniteNumber(dur) and dur > 0 and dur <= 3600 then
+                return max(1, floor(dur + 0.5))
+            end
+        end
+    end
+    return nil
+end
+
+local function resolveCrossContinentHint(pCont, dCont)
+    local fac = type(UnitFactionGroup) == "function" and select(2, pcall(UnitFactionGroup, "player")) or nil
+    if isSecret(fac) then fac = nil end
+    local suffix = (fac == "Alliance" and "_A") or (fac == "Horde" and "_H") or "_N"
+    if pCont == 1415 and dCont == 1414 then
+        return L["SMART_TRANSIT_EK_TO_KAL" .. suffix]
+    elseif pCont == 1414 and dCont == 1415 then
+        return L["SMART_TRANSIT_KAL_TO_EK" .. suffix]
+    end
+    return nil
+end
+
+function SmartRouter.NotifyChanged()
+    for _, fn in ipairs(tripListeners) do
+        pcall(fn, activeTrip)
+    end
+end
+
+function SmartRouter.OnTripChanged(fn)
+    if type(fn) == "function" then
+        tripListeners[#tripListeners + 1] = fn
+    end
+end
+
+function SmartRouter.MatchNodeInSnapshot(nodes, trip)
+    if type(nodes) ~= "table" or type(trip) ~= "table" then return nil end
+    if resolveFiniteNumber(trip.nodeID) then
+        for _, node in ipairs(nodes) do
+            if node.nodeID == trip.nodeID then return node end
+        end
+    end
+    if type(trip.nodeName) == "string" and trip.nodeName ~= "" then
+        for _, node in ipairs(nodes) do
+            if node.name == trip.nodeName then return node end
+        end
+        local wantShort = ns.ExtractShortStationName(trip.nodeName)
+        for _, node in ipairs(nodes) do
+            if ns.ExtractShortStationName(node.name) == wantShort then return node end
+        end
+    end
+    return nil
+end
+
+function SmartRouter.CacheKnownNodes(contMapID, list)
+    if not (ns.DB and resolveFiniteNumber(contMapID) and type(list) == "table" and #list > 0) then return end
+    if type(ns.DB.knownNodes) ~= "table" then ns.DB.knownNodes = {} end
+    local saved = {}
+    for _, rec in ipairs(list) do
+        if type(rec) == "table" and type(rec.name) == "string" and rec.name ~= "" then
+            local nx = rec.wx or rec.plotX or rec.tx
+            local ny = rec.wy or rec.plotY or rec.ty
+            if resolveFiniteNumber(nx) and resolveFiniteNumber(ny) then
+                saved[#saved + 1] = {
+                    nodeID = rec.nodeID,
+                    name = rec.name,
+                    x = nx,
+                    y = ny,
+                    isUndiscovered = rec.undiscovered == true or nil,
+                }
+            end
+        end
+    end
+    if #saved > 0 then ns.DB.knownNodes[contMapID] = saved end
+end
+
+function SmartRouter.PlanTrip(destMapID, destX, destY, label, opts)
+    if not (resolveFiniteNumber(destMapID) and resolveFiniteNumber(destX) and resolveFiniteNumber(destY)) then
+        return nil, "invalid_args"
+    end
+    if destX > 1 or destY > 1 then
+        destX, destY = destX / 100, destY / 100
+    end
+    if destX < 0 or destX > 1 or destY < 0 or destY > 1 then
+        return nil, "invalid_coords"
+    end
+    if type(label) ~= "string" or isSecret(label) or label == "" then
+        local info = C_Map and type(C_Map.GetMapInfo) == "function" and select(2, pcall(C_Map.GetMapInfo, destMapID))
+        label = (type(info) == "table" and type(info.name) == "string" and info.name ~= "" and info.name) or ("#" .. tostring(destMapID))
+    end
+
+    local pMapID, px, py = getPlayerPos()
+    local pInst, pwx, pwy = nil, nil, nil
+    if pMapID and px and py then
+        pInst, pwx, pwy = mapToWorld(pMapID, px, py)
+    end
+    local dInst, dwx, dwy = mapToWorld(destMapID, destX, destY)
+
+    local pCont = resolveMapContinent(pMapID) or (pInst and INSTANCE_CONTINENTS[pInst]) or nil
+    local dCont = resolveMapContinent(destMapID) or (dInst and INSTANCE_CONTINENTS[dInst]) or nil
+    local crossContinent = ((pCont and dCont and pCont ~= dCont) or (pInst and dInst and pInst ~= dInst)) and true or false
+
+    local force = type(opts) == "table" and opts.force == true
+    local minYards = (type(opts) == "table" and resolveFiniteNumber(opts.minYards)) and opts.minYards or 1500
+    if not force and not crossContinent then
+        local directYards
+        if pInst and dInst and pInst == dInst and pwx and dwx then
+            local dx, dy = dwx - pwx, dwy - pwy
+            directYards = math.sqrt(dx * dx + dy * dy)
+        elseif pMapID and pMapID == destMapID and px and py then
+            local mw, mh = 3000, 2000
+            if C_Map and type(C_Map.GetMapWorldSize) == "function" then
+                local okS, w, h = pcall(C_Map.GetMapWorldSize, pMapID)
+                if okS and resolveFiniteNumber(w) and resolveFiniteNumber(h) and w > 0 and h > 0 then
+                    mw, mh = w, h
+                end
+            elseif pMapID == 1414 or pMapID == 1415 then
+                mw, mh = 22000, 15000
+            end
+            local dx, dy = (destX - px) * mw, (destY - py) * mh
+            directYards = math.sqrt(dx * dx + dy * dy)
+        end
+        if directYards and directYards <= minYards then
+            return nil, "nearby"
+        end
+    end
+
+    local nodes, nodeMapID = collectNodesForContinent(dCont, destMapID, opts)
+    if #nodes == 0 then
+        return nil, "no_node"
+    end
+
+    local destProjX, destProjY = projectToContinent(destMapID, destX, destY, nodeMapID, dInst, dwx, dwy)
+    if not (destProjX and destProjY) then
+        destProjX, destProjY = destX, destY
+    end
+
+    local bestNode, bestDist = nil, math.huge
+    for _, node in ipairs(nodes) do
+        local d
+        if dInst and dwx and dwy then
+            local nInst, nwx, nwy = mapToWorld(nodeMapID, node.x, node.y)
+            if nInst and nInst == dInst and nwx and nwy then
+                local dx, dy = nwx - dwx, nwy - dwy
+                d = math.sqrt(dx * dx + dy * dy)
+            end
+        end
+        if not d then
+            local dx = (node.x - destProjX) * 1002
+            local dy = (node.y - destProjY) * 668
+            d = math.sqrt(dx * dx + dy * dy)
+        end
+        if d < bestDist then
+            bestNode, bestDist = node, d
+        end
+    end
+    if not bestNode then
+        return nil, "no_node"
+    end
+
+    local etaSec
+    if not crossContinent and pMapID and px and py then
+        local pProjX, pProjY = projectToContinent(pMapID, px, py, nodeMapID, pInst, pwx, pwy)
+        local originNode, originBest = nil, math.huge
+        for _, node in ipairs(nodes) do
+            local d
+            if pInst and pwx and pwy then
+                local nInst, nwx, nwy = mapToWorld(nodeMapID, node.x, node.y)
+                if nInst and nInst == pInst and nwx and nwy then
+                    local dx, dy = nwx - pwx, nwy - pwy
+                    d = math.sqrt(dx * dx + dy * dy)
+                end
+            end
+            if not d and pProjX and pProjY then
+                local dx = (node.x - pProjX) * 1002
+                local dy = (node.y - pProjY) * 668
+                d = math.sqrt(dx * dx + dy * dy)
+            end
+            if d and d < originBest then
+                originNode, originBest = node, d
+            end
+        end
+        if originNode then
+            etaSec = estimateTripETA(originNode, bestNode, dCont, nodeMapID)
+        end
+    end
+
+    local nodeKey = bestNode.nodeID and ("n" .. tostring(bestNode.nodeID)) or bestNode.name
+    activeTrip = {
+        destMapID = destMapID,
+        destX = destX,
+        destY = destY,
+        label = label,
+        nodeKey = nodeKey,
+        nodeID = bestNode.nodeID,
+        nodeName = bestNode.name,
+        nodeMapID = nodeMapID,
+        nodeX = bestNode.x,
+        nodeY = bestNode.y,
+        etaSec = etaSec,
+        crossContinent = crossContinent,
+        transitHint = crossContinent and resolveCrossContinentHint(pCont, dCont) or nil,
+        inFlight = false,
+    }
+    SmartRouter.NotifyChanged()
+    return activeTrip
+end
+
+function SmartRouter.GetActiveTrip()
+    return activeTrip
+end
+
+function SmartRouter.ClearActiveTrip()
+    if not activeTrip and not (ns.DB and ns.DB.activeTrip) then return end
+    activeTrip = nil
+    if ns.DB then ns.DB.activeTrip = nil end
+    SmartRouter.NotifyChanged()
+end
+
+function SmartRouter.MarkInFlight()
+    if not activeTrip then return end
+    activeTrip.inFlight = true
+    if ns.DB then
+        ns.DB.activeTrip = {
+            destMapID = activeTrip.destMapID,
+            destX = activeTrip.destX,
+            destY = activeTrip.destY,
+            label = activeTrip.label,
+            nodeKey = activeTrip.nodeKey,
+            nodeID = activeTrip.nodeID,
+            nodeName = activeTrip.nodeName,
+            nodeMapID = activeTrip.nodeMapID,
+            nodeX = activeTrip.nodeX,
+            nodeY = activeTrip.nodeY,
+            etaSec = activeTrip.etaSec,
+            crossContinent = activeTrip.crossContinent,
+            transitHint = activeTrip.transitHint,
+            inFlight = true,
+        }
+    end
+end
+
+function SmartRouter.RestoreFinalWaypoint()
+    local trip = activeTrip
+    if not (trip and trip.inFlight) then return false end
+    if type(UnitOnTaxi) == "function" then
+        local okT, onTaxi = pcall(UnitOnTaxi, "player")
+        if okT and not isSecret(onTaxi) and onTaxi then return false end
+    end
+    activeTrip = nil
+    if ns.DB then ns.DB.activeTrip = nil end
+
+    if C_Map and type(C_Map.SetUserWaypoint) == "function" and UiMapPoint and type(UiMapPoint.CreateFromCoordinates) == "function" then
+        local canSet = true
+        if type(C_Map.CanSetUserWaypointOnMap) == "function" then
+            local okCan, allowed = pcall(C_Map.CanSetUserWaypointOnMap, trip.destMapID)
+            if okCan and allowed == false then canSet = false end
+        end
+        if canSet then
+            local okPt, pt = pcall(UiMapPoint.CreateFromCoordinates, trip.destMapID, trip.destX, trip.destY)
+            if okPt and pt then
+                pcall(C_Map.SetUserWaypoint, pt)
+                if C_SuperTrack and type(C_SuperTrack.SetSuperTrackedUserWaypoint) == "function" then
+                    pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+                end
+            end
+        end
+    end
+
+    local arrow = _G.BayzUI_WaypointArrow
+    if type(arrow) == "table" then
+        if type(arrow.SetLabel) == "function" then
+            pcall(arrow.SetLabel, trip.label, "BayzUI - FlightMap")
+        end
+        if type(arrow.Refresh) == "function" then
+            pcall(arrow.Refresh)
+        end
+    end
+
+    if ns.Print and L and L.SMART_RESTORED then
+        ns.Print(L.SMART_RESTORED:format(tostring(trip.label or "")))
+    end
+    SmartRouter.NotifyChanged()
+    return true
+end
+
+function SmartRouter.OnFlightLanded()
+    return SmartRouter.RestoreFinalWaypoint()
+end
+
+if hooksecurefunc and TakeTaxiNode then
+    hooksecurefunc("TakeTaxiNode", function()
+        if activeTrip then
+            SmartRouter.MarkInFlight()
+        end
+    end)
+end
+
+local tripEventFrame = CreateFrame("Frame")
+pcall(tripEventFrame.RegisterEvent, tripEventFrame, "PLAYER_CONTROL_LOST")
+pcall(tripEventFrame.RegisterEvent, tripEventFrame, "PLAYER_CONTROL_GAINED")
+pcall(tripEventFrame.RegisterEvent, tripEventFrame, "PLAYER_ENTERING_WORLD")
+tripEventFrame:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_CONTROL_LOST" then
+        if not activeTrip then return end
+        if type(UnitOnTaxi) == "function" then
+            local okT, onTaxi = pcall(UnitOnTaxi, "player")
+            if okT and not isSecret(onTaxi) and onTaxi then
+                SmartRouter.MarkInFlight()
+                return
+            end
+            if C_Timer and type(C_Timer.After) == "function" then
+                C_Timer.After(0.3, function()
+                    if activeTrip and not activeTrip.inFlight then
+                        local ok2, on2 = pcall(UnitOnTaxi, "player")
+                        if ok2 and not isSecret(on2) and on2 then
+                            SmartRouter.MarkInFlight()
+                        end
+                    end
+                end)
+            end
+        end
+    elseif event == "PLAYER_CONTROL_GAINED" then
+        if activeTrip and activeTrip.inFlight then
+            SmartRouter.RestoreFinalWaypoint()
+        end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        if not activeTrip and ns.DB and type(ns.DB.activeTrip) == "table" then
+            local onTaxi = type(UnitOnTaxi) == "function" and select(2, pcall(UnitOnTaxi, "player"))
+            if not isSecret(onTaxi) and onTaxi then
+                activeTrip = ns.DB.activeTrip
+                activeTrip.inFlight = true
+            else
+                ns.DB.activeTrip = nil
+            end
+        end
+    end
+end)
+
+_G.BayzUI_FlightMapAPI = {
+    version = 1,
+    PlanTrip = SmartRouter.PlanTrip,
+    GetActiveTrip = SmartRouter.GetActiveTrip,
+    ClearActiveTrip = SmartRouter.ClearActiveTrip,
+}

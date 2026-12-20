@@ -3,7 +3,7 @@
 ## CurseForge
 
 - **Project ID / 프로젝트 ID:** `1736991`
-- **Project page / 프로젝트 페이지:** [BayzUI-FlightMap](https://www.curseforge.com/wow/addons/easyflightmap)
+- **Project page / 프로젝트 페이지:** [BayzUI-FlightMap](https://www.curseforge.com/wow/addons/bayzui-flight-map)
 
 **[한국어](#한국어) · [English](#english)**
 

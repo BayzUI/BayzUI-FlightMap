@@ -56,12 +56,279 @@ local hover = ns.hover
 local hidden = ns.hidden
 local destinationListPanel, paintList, syncListSelection
 local locationPulseFrame
+local smartTripBanner, smartTripPulseFrame
+local kpiBar, syncKpiStrip, syncFooterLayout
+local KPI_H = 22
+local BANNER_H = 28
 local preAlpha = ns.preAlpha
+local favOnly = false
 
 function FlightMapWindow.sharedTimeMark(shared)
     if not shared then return "" end
     return " |cff9aa7b4" .. (L.TIME_SHARED or "(shared)") .. "|r"
 end
+
+-- ============================================================================
+-- Live Capital World Buff Cooldown Readout (BayzUI_Share v38, nil-safe)
+-- ============================================================================
+
+local CAPITAL_PATTERNS = {
+    stormwind = { "stormwind", "스톰윈드", "sturmwind", "hurlevent", "ventormenta", "штормград", "暴风城", "暴風城" },
+    ironforge = { "ironforge", "아이언포지", "eisenschmiede", "forgefer", "forjaz", "стальгорн", "铁炉堡", "鐵爐堡" },
+    orgrimmar = { "orgrimmar", "오그리마", "оргриммар", "奥格瑞玛", "奧格瑞瑪" },
+    bootybay  = { "booty bay", "무법항", "beutebucht", "baie-du-butin", "bahía del botín", "пиратская бухта", "藏宝海湾", "藏寶海灣" },
+}
+
+local BUFF_META = {
+    onyxia   = { order = 1, ko = "오닉시아", en = "Onyxia",   defaultCD = 21600 },
+    nefarian = { order = 2, ko = "네파리안", en = "Nefarian", defaultCD = 21600 },
+    rend     = { order = 3, ko = "렌드 (대족장)", en = "Rend (WCB)", defaultCD = 10800, faction = "Horde" },
+    zg       = { order = 4, ko = "줄구룹 심장", en = "ZG Heart", defaultCD = 0, faction = "Neutral" },
+}
+
+local function isKoLocale()
+    if type(ns.GetActiveLocaleKey) == "function" then
+        local ok, loc = pcall(ns.GetActiveLocaleKey)
+        if ok and type(loc) == "string" then return loc == "koKR" end
+    end
+    return type(GetLocale) == "function" and GetLocale() == "koKR"
+end
+
+local function safeStr(v)
+    if type(v) ~= "string" then return nil end
+    if issecretvalue and issecretvalue(v) then return nil end
+    return v ~= "" and v or nil
+end
+
+local function safeNum(v)
+    if not resolveFiniteNumber(v) then return nil end
+    return v
+end
+
+function FlightMapWindow.IdentifyCapitalCity(nodeName)
+    local name = safeStr(nodeName)
+    if not name then return nil end
+    local low = name:lower()
+    for cityKey, patterns in pairs(CAPITAL_PATTERNS) do
+        for i = 1, #patterns do
+            local pat = patterns[i]
+            if low:find(pat, 1, true) or name:find(pat, 1, true) then
+                return cityKey
+            end
+        end
+    end
+    return nil
+end
+
+local function normalizeBuffKey(raw)
+    local s = safeStr(raw)
+    if not s then return nil end
+    local low = s:lower()
+    if low:find("ony", 1, true) or s:find("오닉", 1, true) then return "onyxia" end
+    if low:find("nef", 1, true) or s:find("네파", 1, true) then return "nefarian" end
+    if low:find("rend", 1, true) or low:find("wcb", 1, true) or low:find("warchief", 1, true) or s:find("렌드", 1, true) or s:find("대족장", 1, true) then return "rend" end
+    if low:find("zg", 1, true) or low:find("hakkar", 1, true) or low:find("zandalar", 1, true) or low:find("heart", 1, true) or s:find("줄구룹", 1, true) or s:find("잔달라", 1, true) then return "zg" end
+    return nil
+end
+
+local function normalizeFaction(raw, buffKey)
+    local s = safeStr(raw)
+    if s then
+        local low = s:lower()
+        if low:sub(1, 1) == "a" or s:find("얼라", 1, true) then return "Alliance" end
+        if low:sub(1, 1) == "h" or s:find("호드", 1, true) then return "Horde" end
+        if low:sub(1, 1) == "n" or s:find("중립", 1, true) then return "Neutral" end
+    end
+    local meta = BUFF_META[buffKey]
+    return meta and meta.faction or nil
+end
+
+local function buffMatchesCapital(entry, cityKey)
+    if not cityKey then return true end
+    local b = entry.buff
+    if cityKey == "bootybay" then
+        return b == "zg"
+    elseif cityKey == "orgrimmar" then
+        if b == "rend" then return true end
+        if b == "onyxia" or b == "nefarian" then
+            return entry.faction == nil or entry.faction == "Horde"
+        end
+        return false
+    elseif cityKey == "stormwind" or cityKey == "ironforge" then
+        if b == "onyxia" or b == "nefarian" then
+            return entry.faction == nil or entry.faction == "Alliance"
+        end
+        return false
+    end
+    return true
+end
+
+local function formatCooldownShort(sec, ko)
+    sec = floor(max(0, sec) + 0.5)
+    if sec <= 0 then return ko and "대기 완료" or "Ready" end
+    local h = floor(sec / 3600)
+    local m = floor((sec % 3600) / 60)
+    if h > 0 and m > 0 then
+        return ko and string.format("%d시간 %d분", h, m) or string.format("%dh %dm", h, m)
+    elseif h > 0 then
+        return ko and string.format("%d시간", h) or string.format("%dh", h)
+    elseif m > 0 then
+        return ko and string.format("%d분", m) or string.format("%dm", m)
+    end
+    return ko and string.format("%d초", sec) or string.format("%ds", sec)
+end
+
+function FlightMapWindow.CollectWorldBuffTimers(cityKey)
+    local share = rawget(_G, "BayzUI_Share")
+    if type(share) ~= "table" or type(share.GetWorldBuffTimers) ~= "function" then
+        return {}
+    end
+    local ok, raw = pcall(share.GetWorldBuffTimers)
+    if not ok or type(raw) ~= "table" then return {} end
+
+    local nowSec = type(time) == "function" and (safeNum(time()) or 0) or 0
+    local dedup, out = {}, {}
+
+    local function pushRecord(rec, hintBuff, hintLayer, hintFaction)
+        if type(rec) ~= "table" then return end
+        local buffKey = normalizeBuffKey(rec.buff or rec.kind or rec.type or rec.id or rec.name or hintBuff)
+        if not buffKey then return end
+        local meta = BUFF_META[buffKey]
+        if not meta then return end
+
+        local layer = safeNum(rec.layer or rec.layerID or rec.phase or hintLayer)
+        if layer then layer = floor(layer) end
+        local faction = normalizeFaction(rec.faction or rec.side or hintFaction, buffKey)
+
+        local remain
+        local readyFlag = (rec.ready == true or rec.available == true or safeStr(rec.status) == "ready")
+        if readyFlag then
+            remain = 0
+        else
+            local direct = safeNum(rec.remaining or rec.rem or rec.cooldownRemaining or rec.left or rec.cdRemaining or rec.cd)
+            if direct then
+                remain = max(0, direct)
+            else
+                local readyAt = safeNum(rec.readyAt or rec.nextAt or rec.expiresAt or rec.endTime)
+                if readyAt and nowSec > 0 then
+                    remain = max(0, readyAt - nowSec)
+                else
+                    local droppedAt = safeNum(rec.droppedAt or rec.lastDrop or rec.time or rec.ts or rec.t)
+                    local cdDur = safeNum(rec.cooldown or rec.duration) or meta.defaultCD
+                    if droppedAt and nowSec > 0 then
+                        remain = max(0, (droppedAt + cdDur) - nowSec)
+                    else
+                        remain = 0
+                    end
+                end
+            end
+        end
+
+        local item = {
+            buff = buffKey,
+            order = meta.order,
+            faction = faction,
+            layer = layer,
+            remaining = floor(remain + 0.5),
+            ready = (remain <= 0),
+        }
+        if not buffMatchesCapital(item, cityKey) then return end
+
+        local key = buffKey .. ":" .. tostring(faction or "") .. ":" .. tostring(layer or 0)
+        local prev = dedup[key]
+        if not prev or item.remaining > prev.remaining then
+            dedup[key] = item
+        end
+    end
+
+    local function walk(node, hintBuff, hintLayer, hintFaction, depth)
+        if type(node) ~= "table" or depth > 4 then return end
+        if node.buff or node.remaining ~= nil or node.readyAt ~= nil or node.droppedAt ~= nil or node.ready ~= nil or node.status ~= nil then
+            pushRecord(node, hintBuff, hintLayer, hintFaction)
+            return
+        end
+        for k, v in pairs(node) do
+            if type(v) == "table" then
+                local nextBuff = hintBuff or (type(k) == "string" and normalizeBuffKey(k) or nil)
+                local nextLayer = hintLayer or (type(k) == "number" and k or nil)
+                local nextFaction = hintFaction or (type(k) == "string" and normalizeFaction(k, nil) or nil)
+                walk(v, nextBuff, nextLayer, nextFaction, depth + 1)
+            end
+        end
+    end
+
+    if #raw > 0 then
+        for i = 1, #raw do walk(raw[i], nil, nil, nil, 1) end
+    else
+        walk(raw, nil, nil, nil, 1)
+    end
+
+    for _, item in pairs(dedup) do
+        out[#out + 1] = item
+    end
+    table.sort(out, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        local la, lb = a.layer or 0, b.layer or 0
+        if la ~= lb then return la < lb end
+        return tostring(a.faction or "") < tostring(b.faction or "")
+    end)
+    return out
+end
+
+function FlightMapWindow.FormatWorldBuffLines(cityKey)
+    local timers = FlightMapWindow.CollectWorldBuffTimers(cityKey)
+    if #timers == 0 then return nil end
+    local ko = isKoLocale()
+    local lines = {}
+    for i = 1, #timers do
+        local t = timers[i]
+        local meta = BUFF_META[t.buff]
+        local label = (ko and meta.ko or meta.en)
+        if t.layer and t.layer > 0 then
+            label = label .. (ko and string.format(" (위상 %d)", t.layer) or string.format(" (L%d)", t.layer))
+        end
+        local status = t.ready
+            and (ko and "대기 완료" or "Ready")
+            or (ko and (formatCooldownShort(t.remaining, true) .. " 남음") or (formatCooldownShort(t.remaining, false) .. " CD"))
+        lines[#lines + 1] = {
+            buff = t.buff,
+            layer = t.layer,
+            left = label,
+            right = status,
+            ready = t.ready,
+            remaining = t.remaining,
+        }
+    end
+    return {
+        header = ko and "월드 버프 현황 (실시간)" or "Live World Buff Cooldowns",
+        lines = lines,
+    }
+end
+
+function FlightMapWindow.FormatWorldBuffSummary()
+    local timers = FlightMapWindow.CollectWorldBuffTimers(nil)
+    if #timers == 0 then return nil, nil end
+    local ko = isKoLocale()
+    local parts = {}
+    local limit = min(2, #timers)
+    for i = 1, limit do
+        local t = timers[i]
+        local meta = BUFF_META[t.buff]
+        local shortBuff = (ko and meta.ko:match("^%S+") or meta.en:match("^%S+")) or t.buff
+        local layerTag = (t.layer and t.layer > 0) and ("L" .. t.layer .. " ") or ""
+        local cdTxt = t.ready and ("|cff56c896" .. (ko and "준비" or "Ready") .. "|r") or ("|cffffd83a" .. formatCooldownShort(t.remaining, ko) .. "|r")
+        parts[#parts + 1] = layerTag .. shortBuff .. " " .. cdTxt
+    end
+    if #timers > limit then
+        parts[#parts + 1] = "+" .. (#timers - limit)
+    end
+    local label = (ko and "월드 버프: " or "WB: ") .. table.concat(parts, " · ")
+    return label, timers
+end
+
+ns.IdentifyCapitalCity = FlightMapWindow.IdentifyCapitalCity
+ns.GetCapitalWorldBuffTimers = FlightMapWindow.CollectWorldBuffTimers
+ns.FormatCapitalWorldBuffLines = FlightMapWindow.FormatWorldBuffLines
 
 local flightMapArtProbe
 function FlightMapWindow.readDefaultFlightArtwork()
@@ -455,6 +722,22 @@ function FlightMapWindow.pinOnenter(self)
         if node.hops and node.hops > 1 then GameTooltip:AddLine(L.STOPS:format(node.hops - 1), 0.8, 0.8, 0.8) end
         GameTooltip:AddLine(L.CLICK, 0.4, 0.8, 1)
     else GameTooltip:AddLine(resolveFlightPathStatus(node), 0.6, 0.6, 0.6) end
+    local cityKey = FlightMapWindow.IdentifyCapitalCity(node.name)
+    if cityKey then
+        local wb = FlightMapWindow.FormatWorldBuffLines(cityKey)
+        if wb and #wb.lines > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(wb.header, 1.0, 0.84, 0.28)
+            for i = 1, #wb.lines do
+                local ln = wb.lines[i]
+                if ln.ready then
+                    GameTooltip:AddDoubleLine(ln.left, ln.right, 0.929, 0.957, 0.969, 0.35, 0.90, 0.45)
+                else
+                    GameTooltip:AddDoubleLine(ln.left, ln.right, 0.929, 0.957, 0.969, 1.0, 0.78, 0.35)
+                end
+            end
+        end
+    end
     GameTooltip:Show()
 end
 
@@ -470,12 +753,20 @@ local LABEL_BACKDROP = {
 local function createFlightMapButton(parent, boxWidth, headerBar, isAccent, onClick)
     local buttonWidget = CreateFrame("Button", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     buttonWidget:SetSize(boxWidth, headerBar)
+    local formatLocalizedLabel = buttonWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    formatLocalizedLabel:SetPoint("CENTER")
+    if isAccent then
+        formatLocalizedLabel:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+    else
+        formatLocalizedLabel:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
+    end
+    buttonWidget.label = formatLocalizedLabel
     if buttonWidget.SetBackdrop then
         buttonWidget:SetBackdrop(LABEL_BACKDROP)
         if ns.Skin then ns.Skin.Button(buttonWidget, isAccent and "green") end
     end
     local function applyNormalButtonLook()
-        if not buttonWidget.SetBackdropColor then return end
+        if ns.Skin or not buttonWidget.SetBackdropColor then return end
         if isAccent then
             buttonWidget:SetBackdropColor(STYLE.accent[1] * 0.22, STYLE.accent[2] * 0.22, STYLE.accent[3] * 0.22, 0.96)
             buttonWidget:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
@@ -486,29 +777,24 @@ local function createFlightMapButton(parent, boxWidth, headerBar, isAccent, onCl
     end
     applyNormalButtonLook()
     buttonWidget.normalStyle = applyNormalButtonLook
-    local formatLocalizedLabel = buttonWidget:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    formatLocalizedLabel:SetPoint("CENTER")
-    if isAccent then
-        formatLocalizedLabel:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
-    else
-        formatLocalizedLabel:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
-    end
-    buttonWidget.label = formatLocalizedLabel
 
     function buttonWidget:SetText(txt)
         formatLocalizedLabel:SetText(txt or "")
         ns.UIKit:FitFontString(formatLocalizedLabel, buttonWidget:GetWidth() - 8, 1)
     end
     function buttonWidget:GetText() return formatLocalizedLabel:GetText() end
-    buttonWidget:SetScript("OnEnter", function()
-        if buttonWidget.SetBackdropColor then
+    buttonWidget:HookScript("OnEnter", function()
+        if not ns.Skin and buttonWidget.SetBackdropColor then
             buttonWidget:SetBackdropColor(0.18, 0.26, 0.34, 1)
             buttonWidget:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
         end
     end)
-    buttonWidget:SetScript("OnLeave", applyNormalButtonLook)
-    buttonWidget:SetScript("OnMouseDown", function() formatLocalizedLabel:SetPoint("CENTER", 1, -1) end)
-    buttonWidget:SetScript("OnMouseUp", function() formatLocalizedLabel:SetPoint("CENTER", 0, 0) end)
+    buttonWidget:HookScript("OnLeave", function()
+        formatLocalizedLabel:SetPoint("CENTER", 0, 0)
+        applyNormalButtonLook()
+    end)
+    buttonWidget:HookScript("OnMouseDown", function() formatLocalizedLabel:SetPoint("CENTER", 1, -1) end)
+    buttonWidget:HookScript("OnMouseUp", function() formatLocalizedLabel:SetPoint("CENTER", 0, 0) end)
     if onClick then buttonWidget:SetScript("OnClick", onClick) end
     return buttonWidget
 end
@@ -527,23 +813,58 @@ end
 function FlightMapWindow.presentFlightConfirm(node)
     if not flightConfirmDialog then
         local f=CreateFrame("Frame","BayzUIFlightMapConfirm",UIParent,BackdropTemplateMixin and "BackdropTemplate" or nil)
-        f:SetSize(380,200);f:SetPoint("CENTER",UIParent,"CENTER",0,0)
+        f:SetSize(380,212);f:SetPoint("CENTER",UIParent,"CENTER",0,0)
+        f:SetClampedToScreen(true);f:SetMovable(true);f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart",f.StartMoving);f:SetScript("OnDragStop",f.StopMovingOrSizing)
         ns.UIKit:ElevateModal(f, 250);f:EnableMouse(true)
         f:SetBackdrop(BACKDROP)
         f:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.98)
         f:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
         if ns.Skin then ns.Skin.Window(f) end
+        if type(UISpecialFrames)=="table" then table.insert(UISpecialFrames,"BayzUIFlightMapConfirm") end
+
+        local topAccent=f:CreateTexture(nil,"ARTWORK",nil,3)
+        topAccent:SetPoint("TOPLEFT",1,-1);topAccent:SetPoint("TOPRIGHT",-1,-1);topAccent:SetHeight(2)
+        topAccent:SetColorTexture(STYLE.accent[1],STYLE.accent[2],STYLE.accent[3],0.95)
+
+        local headerBg=f:CreateTexture(nil,"BACKGROUND",nil,-4)
+        headerBg:SetPoint("TOPLEFT",1,-1);headerBg:SetPoint("TOPRIGHT",-1,-1);headerBg:SetHeight(34)
+        headerBg:SetColorTexture(STYLE.bgSecondary[1],STYLE.bgSecondary[2],STYLE.bgSecondary[3],0.96)
+
+        local headerLine=f:CreateTexture(nil,"ARTWORK",nil,2)
+        headerLine:SetPoint("TOPLEFT",headerBg,"BOTTOMLEFT",0,0);headerLine:SetPoint("TOPRIGHT",headerBg,"BOTTOMRIGHT",0,0)
+        headerLine:SetHeight(2);headerLine:SetColorTexture(STYLE.accent[1],STYLE.accent[2],STYLE.accent[3],1)
+
         f.title=f:CreateFontString(nil,"OVERLAY","GameFontNormal")
-        f.title:SetPoint("TOP",f,"TOP",0,-16);f.title:SetText(L.CONFIRM_TITLE)
+        f.title:SetPoint("LEFT",headerBg,"LEFT",12,0);f.title:SetJustifyH("LEFT");f.title:SetText(L.CONFIRM_TITLE)
         f.title:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+
+        if ns.Skin and ns.Skin.Header then ns.Skin.Header(f,headerLine,headerBg) end
+
+        local closeBtn=CreateFrame("Button",nil,f,BackdropTemplateMixin and "BackdropTemplate" or nil)
+        closeBtn:SetSize(22,22);closeBtn:SetPoint("RIGHT",headerBg,"RIGHT",-6,0)
+        closeBtn.label=closeBtn:CreateFontString(nil,"OVERLAY","GameFontHighlight")
+        closeBtn.label:SetPoint("CENTER",0,0);closeBtn.label:SetJustifyH("CENTER")
+        closeBtn.label:SetText("×");closeBtn.label:SetTextColor(1,1,1)
+        if ns.Skin then ns.Skin.Button(closeBtn,"red") end
+        local look=rawget(_G,"BayzUILook")
+        if type(look)=="table" and type(look.ControlIcon)=="function" then
+            pcall(look.ControlIcon,closeBtn,"close",12,closeBtn.label,true)
+        end
+        closeBtn:HookScript("OnEnter",function(self) self.label:SetTextColor(1,1,1) end)
+        closeBtn:HookScript("OnLeave",function(self) self.label:SetTextColor(1,0.96,0.95) end)
+        closeBtn:SetScript("OnClick",function() f:Hide() end)
+        f.closeBtn=closeBtn
+        f.title:SetPoint("RIGHT",closeBtn,"LEFT",-8,0)
+
         f.details=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        f.details:SetPoint("TOP",f,"TOP",0,-43);f.details:SetWidth(350)
+        f.details:SetPoint("TOP",f,"TOP",0,-52);f.details:SetWidth(346)
         f.notice=f:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-        f.notice:SetPoint("BOTTOM",f,"BOTTOM",0,52);f.notice:SetWidth(350)
+        f.notice:SetPoint("BOTTOM",f,"BOTTOM",0,52);f.notice:SetWidth(346)
         f.notice:SetTextColor(STYLE.warning[1], STYLE.warning[2], STYLE.warning[3])
-        f.accept=createFlightMapButton(f, 120, 24, true)
+        f.accept=createFlightMapButton(f, 120, 26, true)
         f.accept:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",50,16);f.accept:SetText(L.CONFIRM_FLY)
-        f.cancel=createFlightMapButton(f, 120, 24, false, function() f:Hide() end)
+        f.cancel=createFlightMapButton(f, 120, 26, false, function() f:Hide() end)
         f.cancel:SetPoint("BOTTOMRIGHT",f,"BOTTOMRIGHT",-50,16);f.cancel:SetText(L.CONFIRM_CANCEL)
         f.accept:SetScript("OnClick",function()
             local request=f.request
@@ -558,6 +879,9 @@ function FlightMapWindow.presentFlightConfirm(node)
             f:Hide();TakeTaxiNode(request.node.slot)
         end)
         f:SetScript("OnHide",function() f.request=nil end)
+        if ns.GamePad and ns.GamePad.RegisterWindow then
+            pcall(ns.GamePad.RegisterWindow, f, { close = function() f:Hide() end })
+        end
         flightConfirmDialog=f
     end
     flightConfirmDialog.title:SetText(L.CONFIRM_TITLE)
@@ -1078,8 +1402,23 @@ function FlightMapWindow.scheduleRender()
     end)
 end
 
-local ROW_H, LIST_HEAD_H = 34, 54
+local ROW_H, LIST_HEAD_H = 34, 76
 local listRows, listItems, listOffset = {}, {}, 0
+
+local function countRecordedFlightTimes()
+    local n = 0
+    local db = ns.DB
+    if type(db) == "table" and type(db.times) == "table" then
+        for _, v in pairs(db.times) do
+            if resolveFiniteNumber(v) and v > 0 then n = n + 1 end
+        end
+    end
+    return n
+end
+
+function FlightMapWindow.countRecordedFlightTimes()
+    return countRecordedFlightTimes()
+end
 
 function FlightMapWindow.sortValue(node, key)
     if key == "time" then return (estimateFlightDuration(node)) end
@@ -1089,7 +1428,10 @@ end
 function FlightMapWindow.compileSortedDestinationList()
     local itemEntries = {}
     for _, node in ipairs(currentState.nodes or {}) do
-        if node.type ~= "CURRENT" and FlightMapWindow.isElementCurrentlyVisible(node) and FlightMapWindow.matchesFilter(node) then itemEntries[#itemEntries + 1] = node end
+        if node.type ~= "CURRENT" and FlightMapWindow.isElementCurrentlyVisible(node) and FlightMapWindow.matchesFilter(node)
+            and (not favOnly or FlightMapWindow.hasFavorite(node)) then
+            itemEntries[#itemEntries + 1] = node
+        end
     end
     local key = ns.DB.listSort
     local function radioOptionGroup(nodeEntry)
@@ -1240,8 +1582,23 @@ paintList = function()
         end
     end
     for i = visible + 1, #listRows do listRows[i]:Hide() end
-    destinationListPanel.empty:SetText(L.LIST_EMPTY)
+    destinationListPanel.empty:SetText(favOnly and (isKoLocale() and "즐겨찾기 지점이 없어요" or "No favorites yet") or L.LIST_EMPTY)
     destinationListPanel.empty:SetShown(#listItems == 0)
+    if destinationListPanel.favOnlyBtn then
+        local fb = destinationListPanel.favOnlyBtn
+        fb.label:SetText(isKoLocale() and (favOnly and "★ 즐겨찾기만 (켬)" or "☆ 즐겨찾기만") or (favOnly and "★ Favorites Only" or "☆ Favorites Only"))
+        if ns.Skin and ns.Skin.Select then ns.Skin.Select(fb, favOnly) end
+        if fb.SetBackdropColor then
+            if favOnly then
+                fb:SetBackdropColor(0.24, 0.19, 0.06, 0.96)
+                fb:SetBackdropBorderColor(1.0, 0.82, 0.24, 1.0)
+            else
+                fb:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.92)
+                fb:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
+            end
+        end
+        fb.label:SetTextColor(favOnly and 1.0 or STYLE.textMuted[1], favOnly and 0.88 or STYLE.textMuted[2], favOnly and 0.42 or STYLE.textMuted[3])
+    end
     if destinationListPanel.search and destinationListPanel.search.hint then
         destinationListPanel.search.hint:SetText(L.LIST_SEARCH)
     end
@@ -1297,6 +1654,7 @@ function FlightMapWindow.pickNode(node)
         paintList()
     end
     syncListSelection()
+    if syncKpiStrip then syncKpiStrip() end
 end
 
 function FlightMapWindow.commitFilterStyle()
@@ -1355,6 +1713,31 @@ function FlightMapWindow.buildList()
         search:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
         if ns.Skin then ns.Skin.Input(search) end
     end
+    local focusParts = {}
+    local function addFocusEdge(p1, p2, horiz)
+        local t = search:CreateTexture(nil, "OVERLAY", nil, 2)
+        t:SetColorTexture(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 0.95)
+        t:SetPoint(p1, search, p1, 0, 0)
+        t:SetPoint(p2, search, p2, 0, 0)
+        if horiz then t:SetHeight(1) else t:SetWidth(1) end
+        t:Hide()
+        focusParts[#focusParts + 1] = t
+    end
+    addFocusEdge("TOPLEFT", "TOPRIGHT", true)
+    addFocusEdge("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    addFocusEdge("TOPLEFT", "BOTTOMLEFT", false)
+    addFocusEdge("TOPRIGHT", "BOTTOMRIGHT", false)
+    local focusGlow = search:CreateTexture(nil, "BORDER", nil, 2)
+    focusGlow:SetPoint("TOPLEFT", search, "TOPLEFT", 1, -1)
+    focusGlow:SetPoint("BOTTOMRIGHT", search, "BOTTOMRIGHT", -1, 1)
+    focusGlow:SetColorTexture(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 0.08)
+    focusGlow:Hide()
+    focusParts[#focusParts + 1] = focusGlow
+    search.focusBorder = focusParts
+    local function setSearchFocused(on)
+        for _, t in ipairs(focusParts) do t:SetShown(on) end
+    end
+
     if search.SetMaxLetters then search:SetMaxLetters(40) end
     local hint = search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     hint:SetPoint("LEFT", search, "LEFT", 6, 0)
@@ -1367,13 +1750,15 @@ function FlightMapWindow.buildList()
     end)
     search:SetScript("OnEditFocusGained", function(self)
         self.hint:Hide()
-        if self.SetBackdropBorderColor then
+        setSearchFocused(true)
+        if not ns.Skin and self.SetBackdropBorderColor then
             self:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1)
         end
     end)
     search:SetScript("OnEditFocusLost", function(self)
         self.hint:SetShown((self:GetText() or "") == "")
-        if self.SetBackdropBorderColor then
+        setSearchFocused(false)
+        if not ns.Skin and self.SetBackdropBorderColor then
             self:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
         end
     end)
@@ -1429,6 +1814,32 @@ function FlightMapWindow.buildList()
         anchorTarget.tabs[key] = tabWidget
     end
 
+    local favOnlyBtn = CreateFrame("Button", "BayzUIFlightMapFavOnlyBtn", anchorTarget, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    favOnlyBtn:SetSize(LIST_W - 16, 19)
+    favOnlyBtn:SetPoint("TOPLEFT", anchorTarget, "TOPLEFT", 8, -53)
+    if favOnlyBtn.SetBackdrop then
+        favOnlyBtn:SetBackdrop(LABEL_BACKDROP)
+        favOnlyBtn:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.92)
+        favOnlyBtn:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 1)
+    end
+    favOnlyBtn.label = favOnlyBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    favOnlyBtn.label:SetPoint("CENTER", 0, 0)
+    favOnlyBtn.label:SetText(isKoLocale() and "☆ 즐겨찾기만" or "☆ Favorites Only")
+    favOnlyBtn.label:SetTextColor(STYLE.textMuted[1], STYLE.textMuted[2], STYLE.textMuted[3])
+    ns.UIKit:FitFontString(favOnlyBtn.label, LIST_W - 26, 1)
+    favOnlyBtn:SetScript("OnEnter", function(self)
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.84, 0.28, 1) end
+    end)
+    favOnlyBtn:SetScript("OnLeave", function()
+        paintList()
+    end)
+    favOnlyBtn:SetScript("OnClick", function()
+        favOnly = not favOnly
+        listOffset = 0
+        paintList()
+    end)
+    anchorTarget.favOnlyBtn = favOnlyBtn
+
     anchorTarget.empty = anchorTarget:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     anchorTarget.empty:SetPoint("TOP", anchorTarget, "TOP", 0, -(LIST_HEAD_H + 20))
     anchorTarget.empty:SetText(L.LIST_EMPTY)
@@ -1445,7 +1856,25 @@ function FlightMapWindow.buildList()
 end
 
 function FlightMapWindow.commitAlpha()
-    if mainWindowFrame then mainWindowFrame:SetAlpha(ns.DB.alpha or 1) end
+    if not mainWindowFrame then return end
+    local a = (ns.DB and resolveFiniteNumber(ns.DB.alpha)) and max(0.3, min(1.0, ns.DB.alpha)) or 1.0
+    -- Keep frame alpha at 1.0 so text, pins, labels and icons stay legible at any opacity
+    mainWindowFrame:SetAlpha(1)
+    local skinned = ns.Skin and type(ns.Skin.WindowAlpha) == "function" and ns.Skin.WindowAlpha(mainWindowFrame, a)
+    if not skinned and mainWindowFrame.SetBackdropColor then
+        mainWindowFrame:SetBackdropColor(STYLE.bgPrimary[1], STYLE.bgPrimary[2], STYLE.bgPrimary[3], 0.96 * a)
+    end
+    if destinationListPanel then
+        destinationListPanel:SetAlpha(1)
+        if destinationListPanel.__bzSkinCard and destinationListPanel.__bzSkinCard.SetAlpha then
+            destinationListPanel.__bzSkinCard:SetAlpha(a)
+        elseif destinationListPanel.SetBackdropColor then
+            destinationListPanel:SetBackdropColor(STYLE.bgSecondary[1], STYLE.bgSecondary[2], STYLE.bgSecondary[3], 0.94 * a)
+        end
+    end
+    if mainWindowFrame.canvasBackdropTex and mainWindowFrame.canvasBackdropTex.SetAlpha then
+        mainWindowFrame.canvasBackdropTex:SetAlpha(a)
+    end
 end
 
 function FlightMapWindow.renderMapExtras(art, shown, vwVal, vhVal)
@@ -1489,26 +1918,31 @@ renderFlightMapCanvas = function()
     local cwVal, chVal = x1Val - x0Val, y1Val - y0Val
     local uwVal, uhVal = UIParent:GetWidth(), UIParent:GetHeight()
     local listW = (ns.DB.showList and destinationListPanel) and (LIST_W + LIST_GAP) or 0
-    local maxHeight=uhVal*.95-TITLE_H-FOOT_H
+    local activeTrip = ns.SmartRouter and ns.SmartRouter.GetActiveTrip and ns.SmartRouter.GetActiveTrip() or nil
+    local topOffset = TITLE_H + KPI_H + (activeTrip and BANNER_H or 0)
+    local maxHeight=uhVal*.95-topOffset-FOOT_H
     local stateFlag=(uhVal*.78*ns.DB.scale)/chVal
     stateFlag=min(stateFlag,(uwVal*.92-2*PAD-listW)/cwVal,maxHeight/chVal)
     currentState.s,currentState.cx0,currentState.cy0,currentState.W,currentState.H=stateFlag,x0Val,y0Val,W,H
     local vwVal,vhVal=cwVal*stateFlag,chVal*stateFlag
     local mainW=max(vwVal+2*PAD+listW,MIN_WIDTH)
     local mapX=PAD+((mainW-2*PAD-listW)-vwVal)/2
-    canvasViewport:ClearAllPoints();canvasViewport:SetPoint("TOPLEFT",mainWindowFrame,"TOPLEFT",mapX,-TITLE_H)
+    canvasViewport:ClearAllPoints();canvasViewport:SetPoint("TOPLEFT",mainWindowFrame,"TOPLEFT",mapX,-topOffset)
     canvasViewport:SetSize(vwVal,vhVal)
     labelOverlayLayer:ClearAllPoints();labelOverlayLayer:SetPoint("TOPLEFT",canvasViewport,"TOPLEFT",0,0)
     labelOverlayLayer:SetSize(vwVal,vhVal)
-    if mainWindowFrame:IsShown() and (mainWindowFrame:GetWidth() ~= mainW or mainWindowFrame:GetHeight() ~= (vhVal + TITLE_H + FOOT_H)) then
+    if mainWindowFrame:IsShown() and (mainWindowFrame:GetWidth() ~= mainW or mainWindowFrame:GetHeight() ~= (vhVal + topOffset + FOOT_H)) then
         if ns.GamePad and ns.GamePad.AnchorTopLeft then ns.GamePad.AnchorTopLeft(mainWindowFrame) end
     end
-    mainWindowFrame:SetSize(mainW,vhVal+TITLE_H+FOOT_H);mainWindowFrame:SetScale(1)
+    mainWindowFrame:SetSize(mainW,vhVal+topOffset+FOOT_H);mainWindowFrame:SetScale(1)
     if mainWindowFrame:IsShown() and FlightMapWindow.persistPosition then FlightMapWindow.persistPosition() end
     if mainWindowFrame.hintText then mainWindowFrame.hintText:SetText(L.HINT) end
+    if mainWindowFrame.SyncWorldBuffBadge then mainWindowFrame.SyncWorldBuffBadge() end
+    if syncFooterLayout then syncFooterLayout() end
+    if syncKpiStrip then syncKpiStrip() end
     if destinationListPanel then
         destinationListPanel:ClearAllPoints()
-        destinationListPanel:SetPoint("TOPRIGHT",mainWindowFrame,"TOPRIGHT",-PAD,-TITLE_H)
+        destinationListPanel:SetPoint("TOPRIGHT",mainWindowFrame,"TOPRIGHT",-PAD,-topOffset)
         destinationListPanel:SetHeight(vhVal)
     end
     FlightMapWindow.commitAlpha()
@@ -1578,6 +2012,7 @@ renderFlightMapCanvas = function()
     FlightMapWindow.dismissLines()
     paintList()
     if locationPulseFrame then locationPulseFrame:Place() end
+    FlightMapWindow.syncSmartTripHighlight()
 end
 
 function FlightMapWindow.persistPosition()
@@ -1696,6 +2131,177 @@ function FlightMapWindow.createLocationPulseRing()
     return PulseAnimationDriver
 end
 
+local function smartTripPulseTick(self, dt)
+    if not (mainWindowFrame and mainWindowFrame:IsShown() and self.targetPin and self.targetPin:IsShown()) then
+        FlightMapWindow.stopSmartTripPulse()
+        return
+    end
+    local trip = ns.SmartRouter and ns.SmartRouter.GetActiveTrip and ns.SmartRouter.GetActiveTrip()
+    if not trip then
+        FlightMapWindow.stopSmartTripPulse()
+        return
+    end
+    self.t = (self.t + min(dt or 0, 0.1)) % 1.8
+    local base = self.targetPin.baseSize or PIN_SIZE
+    for i, ring in ipairs(self.rings) do
+        local phase = (self.t / 1.8 + (i - 1) * 0.5) % 1
+        local size = base * (1.25 + 1.95 * phase)
+        ring:SetSize(size, size)
+        ring:SetAlpha(0.95 * (1 - phase) ^ 1.4)
+    end
+    if self.halo then
+        local glow = 0.55 + 0.35 * math.sin(self.t * 3.49)
+        self.halo:SetAlpha(glow)
+    end
+end
+
+function FlightMapWindow.stopSmartTripPulse()
+    if not smartTripPulseFrame then return end
+    smartTripPulseFrame:SetScript("OnUpdate", nil)
+    smartTripPulseFrame.targetPin = nil
+    for _, ring in ipairs(smartTripPulseFrame.rings or {}) do ring:Hide() end
+    if smartTripPulseFrame.halo then smartTripPulseFrame.halo:Hide() end
+    smartTripPulseFrame:Hide()
+end
+
+function FlightMapWindow.createSmartTripControls()
+    local pulse = CreateFrame("Frame", nil, canvasViewport)
+    pulse:SetAllPoints(canvasViewport)
+    pulse:EnableMouse(false)
+    pulse.rings, pulse.t = {}, 0
+    local halo = canvasViewport:CreateTexture(nil, "ARTWORK", nil, 3)
+    halo:SetTexture(GLOW_FILE)
+    halo:SetBlendMode("ADD")
+    halo:SetVertexColor(1.0, 0.84, 0.20)
+    halo:SetSize(46, 46)
+    halo:Hide()
+    pulse.halo = halo
+    for i = 1, 2 do
+        local ring = canvasViewport:CreateTexture(nil, "OVERLAY", nil, 2)
+        if ring:SetTexture(RING_FILE) == false then ring:SetTexture(GLOW_FILE) end
+        ring:SetBlendMode("ADD")
+        ring:SetVertexColor(1.0, 0.84, 0.20)
+        ring:Hide()
+        pulse.rings[i] = ring
+    end
+    pulse:Hide()
+    smartTripPulseFrame = pulse
+
+    local banner = CreateFrame("Button", "BayzUIFlightMapSmartBanner", mainWindowFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    banner:SetHeight(24)
+    banner:SetPoint("TOPLEFT", mainWindowFrame, "TOPLEFT", PAD, -(TITLE_H + KPI_H))
+    banner:SetPoint("TOPRIGHT", mainWindowFrame, "TOPRIGHT", -PAD, -(TITLE_H + KPI_H))
+    banner:RegisterForClicks("LeftButtonUp")
+    if banner.SetBackdrop then
+        banner:SetBackdrop(LABEL_BACKDROP)
+        banner:SetBackdropColor(0.18, 0.14, 0.05, 0.96)
+        banner:SetBackdropBorderColor(1.0, 0.82, 0.25, 1.0)
+    end
+    local cancelBtn = createFlightMapButton(banner, 50, 18, false, function()
+        if _G.BayzUI_FlightMapAPI and _G.BayzUI_FlightMapAPI.ClearActiveTrip then
+            _G.BayzUI_FlightMapAPI.ClearActiveTrip()
+        end
+    end)
+    cancelBtn:SetPoint("RIGHT", banner, "RIGHT", -4, 0)
+    cancelBtn:SetText(L.SMART_CANCEL or "취소")
+    banner.cancelBtn = cancelBtn
+
+    local text = banner:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    text:SetPoint("LEFT", banner, "LEFT", 8, 0)
+    text:SetPoint("RIGHT", cancelBtn, "LEFT", -6, 0)
+    text:SetJustifyH("LEFT")
+    if text.SetWordWrap then text:SetWordWrap(false) end
+    text:SetTextColor(1.0, 0.88, 0.42)
+    banner.text = text
+
+    banner:SetScript("OnClick", function(self)
+        if self.matchedPin and self.matchedNode and FlightMapWindow.canFly(self.matchedNode) then
+            FlightMapWindow.pinOnclick(self.matchedPin)
+        end
+    end)
+    banner:SetScript("OnEnter", function(self)
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.94, 0.55, 1.0) end
+    end)
+    banner:SetScript("OnLeave", function(self)
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.82, 0.25, 1.0) end
+    end)
+    banner:Hide()
+    smartTripBanner = banner
+end
+
+function FlightMapWindow.syncSmartTripHighlight()
+    local trip = ns.SmartRouter and ns.SmartRouter.GetActiveTrip and ns.SmartRouter.GetActiveTrip() or nil
+    if not (trip and mainWindowFrame) then
+        FlightMapWindow.stopSmartTripPulse()
+        if smartTripBanner then
+            smartTripBanner.matchedNode, smartTripBanner.matchedPin = nil, nil
+            smartTripBanner:Hide()
+        end
+        return
+    end
+
+    local matchedNode = currentState.nodes and ns.SmartRouter.MatchNodeInSnapshot(currentState.nodes, trip) or nil
+    local matchedPin = matchedNode and currentState.pinByNode and currentState.pinByNode[matchedNode] or nil
+
+    local etaSec = trip.etaSec
+    if matchedNode and matchedNode.type == "REACHABLE" then
+        local liveSec = estimateFlightDuration(matchedNode)
+        if resolveFiniteNumber(liveSec) and liveSec > 0 then
+            etaSec = liveSec
+            trip.etaSec = liveSec
+        end
+    end
+
+    if smartTripBanner then
+        local displayName = shortName((matchedNode and matchedNode.name) or trip.nodeName or trip.label)
+        local msg
+        if matchedNode then
+            if resolveFiniteNumber(etaSec) and etaSec > 0 then
+                msg = (L.SMART_BANNER_ETA or "✈ 추천 비행: %s (약 %s) — 클릭하여 출발"):format(displayName, composeTime(etaSec))
+            else
+                msg = (L.SMART_BANNER_NO_ETA or "✈ 추천 비행: %s — 클릭하여 출발"):format(displayName)
+            end
+        elseif trip.crossContinent and trip.transitHint then
+            msg = (L.SMART_BANNER_CROSS or "✈ 추천 비행: %s (%s)"):format(displayName, trip.transitHint)
+        else
+            msg = (L.SMART_BANNER_NO_ETA or "✈ 추천 비행: %s — 클릭하여 출발"):format(displayName)
+        end
+        smartTripBanner.text:SetText(msg)
+        smartTripBanner.cancelBtn:SetText(L.SMART_CANCEL or "취소")
+        smartTripBanner.matchedNode = matchedNode
+        smartTripBanner.matchedPin = matchedPin
+        smartTripBanner:Show()
+    end
+    if syncKpiStrip then syncKpiStrip() end
+
+    if matchedNode then
+        FlightMapWindow.pickNode(matchedNode)
+    end
+
+    if smartTripPulseFrame and matchedPin and matchedPin:IsShown() and mainWindowFrame:IsShown() then
+        local _, _, _, pxVal, pyVal = matchedPin:GetPoint(1)
+        if pxVal and pyVal then
+            smartTripPulseFrame.targetPin = matchedPin
+            smartTripPulseFrame.t = 0
+            if smartTripPulseFrame.halo then
+                smartTripPulseFrame.halo:ClearAllPoints()
+                smartTripPulseFrame.halo:SetPoint("CENTER", canvasViewport, "TOPLEFT", pxVal, pyVal)
+                smartTripPulseFrame.halo:Show()
+            end
+            for _, ring in ipairs(smartTripPulseFrame.rings) do
+                ring:ClearAllPoints()
+                ring:SetPoint("CENTER", canvasViewport, "TOPLEFT", pxVal, pyVal)
+                ring:Show()
+            end
+            smartTripPulseFrame:Show()
+            smartTripPulseFrame:SetScript("OnUpdate", smartTripPulseTick)
+            smartTripPulseTick(smartTripPulseFrame, 0)
+            return
+        end
+    end
+    FlightMapWindow.stopSmartTripPulse()
+end
+
 function FlightMapWindow.buildUI()
     if mainWindowFrame then return end
 
@@ -1740,8 +2346,12 @@ function FlightMapWindow.buildUI()
         end
         if ns.CloseSettingsPopup then ns.CloseSettingsPopup() end
         FlightMapWindow.resetHover()
+        FlightMapWindow.stopSmartTripPulse()
         if flightConfirmDialog then flightConfirmDialog:Hide() end
         if GameTooltip:IsShown() then GameTooltip:Hide() end
+    end)
+    mainWindowFrame:SetScript("OnShow", function()
+        FlightMapWindow.syncSmartTripHighlight()
     end)
     if mainWindowFrame.SetBackdrop then
         mainWindowFrame:SetBackdrop(BACKDROP)
@@ -1763,6 +2373,12 @@ function FlightMapWindow.buildUI()
     local close = createFlightMapButton(mainWindowFrame, 22, 22, false, FlightMapWindow.dismissAll)
     close:SetPoint("TOPRIGHT", mainWindowFrame, "TOPRIGHT", -8, -5)
     close.label:SetText("X")
+    if ns.Skin and ns.Skin.Button then
+        pcall(ns.Skin.Button, close, "red")
+    elseif close.SetBackdropColor then
+        close:SetBackdropColor(0.227, 0.110, 0.118, 0.96)
+        close:SetBackdropBorderColor(0.878, 0.388, 0.361, 1)
+    end
 
     local gear = CreateFrame("Button", "BayzUIFlightMapGearButton", mainWindowFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
     gear:SetSize(22, 22)
@@ -1827,11 +2443,12 @@ function FlightMapWindow.buildUI()
     end)
 
     canvasViewport = CreateFrame("Frame", nil, mainWindowFrame)
-    canvasViewport:SetPoint("TOP", mainWindowFrame, "TOP", 0, -TITLE_H)
+    canvasViewport:SetPoint("TOP", mainWindowFrame, "TOP", 0, -(TITLE_H + KPI_H))
     if canvasViewport.SetClipsChildren then canvasViewport:SetClipsChildren(true) end
     local backdropTex = canvasViewport:CreateTexture(nil, "BACKGROUND", nil, -8)
     backdropTex:SetAllPoints()
     backdropTex:SetColorTexture(0, 0, 0, 1)
+    mainWindowFrame.canvasBackdropTex = backdropTex
     canvasViewport:EnableMouseWheel(true)
     canvasViewport:SetScript("OnMouseWheel", function(_, delta)
         if not IsControlKeyDown() then return end
@@ -1855,14 +2472,185 @@ function FlightMapWindow.buildUI()
     end
     hoverOverlayLayer:Hide()
     locationPulseFrame = FlightMapWindow.createLocationPulseRing()
+    FlightMapWindow.createSmartTripControls()
     FlightMapWindow.buildList()
 
-    local hint = mainWindowFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("BOTTOM", mainWindowFrame, "BOTTOM", 0, 7)
-    hint:SetTextColor(STYLE.textMuted[1], STYLE.textMuted[2], STYLE.textMuted[3])
-    hint:SetText(L.HINT)
-    mainWindowFrame.hintText = hint
+    -- Persistent Live KPI Status Strip + 1-Click Actions
+    kpiBar = CreateFrame("Frame", "BayzUIFlightMapKpiBar", mainWindowFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    kpiBar:SetHeight(20)
+    kpiBar:SetPoint("TOPLEFT", mainWindowFrame, "TOPLEFT", PAD, -TITLE_H)
+    kpiBar:SetPoint("TOPRIGHT", mainWindowFrame, "TOPRIGHT", -PAD, -TITLE_H)
+    if kpiBar.SetBackdrop then
+        kpiBar:SetBackdrop(LABEL_BACKDROP)
+        kpiBar:SetBackdropColor(0.055, 0.080, 0.105, 0.94)
+        kpiBar:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 0.85)
+    end
 
+    local defaultBtn = createFlightMapButton(kpiBar, 68, 16, false, function()
+        if mainWindowFrame then mainWindowFrame:Hide() end
+        FlightMapWindow.restoreDefaultFlightFrames()
+    end)
+    defaultBtn:SetPoint("RIGHT", kpiBar, "RIGHT", -3, 0)
+    defaultBtn.label:SetFontObject("GameFontHighlightSmall")
+    defaultBtn:HookScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(L.BTN_DEFAULT or (isKoLocale() and "기본 비행 지도" or "Default Map"), 1, 1, 1)
+            GameTooltip:AddLine(isKoLocale() and "이번 창만 기본 비행 지도로 전환합니다." or "Switch to the default Blizzard flight map.", STYLE.textMuted[1], STYLE.textMuted[2], STYLE.textMuted[3], true)
+            GameTooltip:Show()
+        end
+    end)
+    defaultBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
+    local clearRouteBtn = createFlightMapButton(kpiBar, 68, 16, false, function()
+        if currentState.picked then
+            currentState.picked = nil
+            for _, p in ipairs(pinPool) do
+                if p.pick then p.pick:Hide() end
+            end
+            syncListSelection()
+        end
+        if _G.BayzUI_FlightMapAPI and _G.BayzUI_FlightMapAPI.ClearActiveTrip then
+            pcall(_G.BayzUI_FlightMapAPI.ClearActiveTrip)
+        end
+        if syncKpiStrip then syncKpiStrip() end
+    end)
+    clearRouteBtn:SetPoint("RIGHT", defaultBtn, "LEFT", -4, 0)
+    clearRouteBtn.label:SetFontObject("GameFontHighlightSmall")
+
+    local gamesBtn = createFlightMapButton(kpiBar, 66, 16, false, function()
+        local mg = rawget(_G, "BayzUI_MiniGames")
+        if type(mg) == "table" and type(mg.Toggle) == "function" then
+            pcall(mg.Toggle)
+        end
+    end)
+    gamesBtn:SetPoint("RIGHT", clearRouteBtn, "LEFT", -4, 0)
+    gamesBtn.label:SetFontObject("GameFontHighlightSmall")
+    if ns.Skin and ns.Skin.Button then pcall(ns.Skin.Button, gamesBtn, "gold") end
+    gamesBtn.label:SetTextColor(1.0, 0.88, 0.50)
+    gamesBtn:HookScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(isKoLocale() and "미니게임 (/bzgames)" or "Mini Games (/bzgames)", 1.0, 0.84, 0.25)
+            GameTooltip:AddLine(isKoLocale() and "비행 중 즐길 수 있는 미니게임 창을 엽니다." or "Open Mini Games to play while waiting or flying.", STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3], true)
+            GameTooltip:Show()
+        end
+    end)
+    gamesBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
+    local tripChip = CreateFrame("Button", nil, kpiBar, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    tripChip:SetHeight(16)
+    if tripChip.SetBackdrop then
+        tripChip:SetBackdrop(LABEL_BACKDROP)
+        tripChip:SetBackdropColor(0.20, 0.15, 0.05, 0.94)
+        tripChip:SetBackdropBorderColor(0.96, 0.78, 0.24, 0.90)
+    end
+    tripChip.xBtn = CreateFrame("Button", nil, tripChip)
+    tripChip.xBtn:SetSize(14, 14)
+    tripChip.xBtn:SetPoint("RIGHT", -1, 0)
+    tripChip.xBtn.t = tripChip.xBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tripChip.xBtn.t:SetPoint("CENTER")
+    tripChip.xBtn.t:SetText("×")
+    tripChip.xBtn.t:SetTextColor(1.0, 0.65, 0.60)
+    tripChip.xBtn:SetScript("OnClick", function()
+        if _G.BayzUI_FlightMapAPI and _G.BayzUI_FlightMapAPI.ClearActiveTrip then
+            pcall(_G.BayzUI_FlightMapAPI.ClearActiveTrip)
+        end
+    end)
+    tripChip.label = tripChip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    tripChip.label:SetPoint("LEFT", 5, 0)
+    tripChip.label:SetPoint("RIGHT", tripChip.xBtn, "LEFT", -2, 0)
+    if tripChip.label.SetWordWrap then tripChip.label:SetWordWrap(false) end
+    tripChip.label:SetTextColor(1.0, 0.90, 0.45)
+    tripChip:SetScript("OnClick", function()
+        if smartTripBanner and smartTripBanner.matchedPin and smartTripBanner.matchedNode and FlightMapWindow.canFly(smartTripBanner.matchedNode) then
+            FlightMapWindow.pinOnclick(smartTripBanner.matchedPin)
+        end
+    end)
+    tripChip:Hide()
+
+    local kpiText = kpiBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    kpiText:SetPoint("LEFT", kpiBar, "LEFT", 6, 0)
+    kpiText:SetJustifyH("LEFT")
+    if kpiText.SetWordWrap then kpiText:SetWordWrap(false) end
+    kpiText:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
+
+    syncKpiStrip = function()
+        if not kpiBar then return end
+        local ko = isKoLocale()
+        local mg = rawget(_G, "BayzUI_MiniGames")
+        local hasMg = type(mg) == "table" and type(mg.Toggle) == "function"
+        gamesBtn:SetShown(hasMg)
+        if hasMg then
+            local gLabel = (type(mg.T) == "function" and select(2, pcall(mg.T, "title"))) or (ko and "미니게임" or "Mini Games")
+            gamesBtn:SetText(type(gLabel) == "string" and gLabel ~= "" and gLabel or (ko and "미니게임" or "Mini Games"))
+            ns.UIKit:FitFontString(gamesBtn.label, 58, 1)
+        end
+        defaultBtn:SetText(ko and "기본 지도" or "Default")
+        ns.UIKit:FitFontString(defaultBtn.label, 60, 1)
+
+        local trip = ns.SmartRouter and ns.SmartRouter.GetActiveTrip and ns.SmartRouter.GetActiveTrip() or nil
+        local hasClearable = (trip ~= nil) or (currentState.picked ~= nil)
+        clearRouteBtn:SetText(ko and "경로 지우기" or "Clear")
+        ns.UIKit:FitFontString(clearRouteBtn.label, 60, 1)
+        clearRouteBtn:SetEnabled(hasClearable)
+        clearRouteBtn:SetAlpha(hasClearable and 1 or 0.45)
+
+        local rightAnchor = hasMg and gamesBtn or clearRouteBtn
+        if not hasMg then
+            clearRouteBtn:ClearAllPoints()
+            clearRouteBtn:SetPoint("RIGHT", defaultBtn, "LEFT", -4, 0)
+        else
+            clearRouteBtn:ClearAllPoints()
+            clearRouteBtn:SetPoint("RIGHT", defaultBtn, "LEFT", -4, 0)
+            gamesBtn:ClearAllPoints()
+            gamesBtn:SetPoint("RIGHT", clearRouteBtn, "LEFT", -4, 0)
+        end
+
+        local nodes = currentState.nodes or {}
+        local totalNodes, reachNodes, originName = 0, 0, nil
+        for _, nd in ipairs(nodes) do
+            if not nd.placeholder then
+                totalNodes = totalNodes + 1
+                if nd.type == "REACHABLE" then reachNodes = reachNodes + 1 end
+                if nd.type == "CURRENT" then originName = shortName(nd.name) end
+            end
+        end
+        if not originName and ns.snap and ns.snap.mapID and C_Map and C_Map.GetMapInfo then
+            local info = C_Map.GetMapInfo(ns.snap.mapID)
+            originName = info and info.name or nil
+        end
+        local recCount = countRecordedFlightTimes()
+        local kpiParts = {}
+        if originName and originName ~= "" then
+            kpiParts[#kpiParts + 1] = "|cff45c7e0" .. originName .. "|r"
+        end
+        kpiParts[#kpiParts + 1] = string.format(ko and "도달 |cffeeeff2%d/%d|r" or "Nodes |cffeeeff2%d/%d|r", reachNodes, totalNodes)
+        kpiParts[#kpiParts + 1] = string.format(ko and "기록 |cffeeeff2%d개|r" or "|cffeeeff2%d|r rec", recCount)
+        kpiText:SetText(table.concat(kpiParts, "  |cff556677·|r  "))
+
+        if trip and (trip.nodeName or trip.label) then
+            local dest = shortName(trip.nodeName or trip.label)
+            local eta = (resolveFiniteNumber(trip.etaSec) and trip.etaSec > 0) and (" " .. composeTime(trip.etaSec)) or ""
+            tripChip.label:SetText("✈ " .. dest .. eta)
+            local getW = tripChip.label.GetUnboundedStringWidth or tripChip.label.GetStringWidth
+            local tw = (type(getW) == "function" and tonumber(getW(tripChip.label))) or 90
+            tripChip:SetWidth(max(76, min(190, ceil(tw + 26))))
+            tripChip:ClearAllPoints()
+            tripChip:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+            tripChip:Show()
+            kpiText:ClearAllPoints()
+            kpiText:SetPoint("LEFT", kpiBar, "LEFT", 6, 0)
+            kpiText:SetPoint("RIGHT", tripChip, "LEFT", -6, 0)
+        else
+            tripChip:Hide()
+            kpiText:ClearAllPoints()
+            kpiText:SetPoint("LEFT", kpiBar, "LEFT", 6, 0)
+            kpiText:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)
+        end
+    end
+
+    -- Bottom Footer: Collision-free Sea button + Help (?) chip + adaptive hint + World Buff badge
     local SEA_ORDER = { "plain", "auto", "spring", "summer", "autumn", "winter", "parchment" }
     local SEA_NAME = { spring = "SEA_SPRING", summer = "SEA_SUMMER", autumn = "SEA_AUTUMN", winter = "SEA_WINTER",
         parchment = "SEA_PARCHMENT", plain = "SEA_PLAIN" }
@@ -1878,7 +2666,7 @@ function FlightMapWindow.buildUI()
         end
         return L.SEA_BUTTON:format(name)
     end
-    seaButton = ns.CreateStyledButton(mainWindowFrame, 130, 18, false, function()
+    seaButton = ns.CreateStyledButton(mainWindowFrame, 126, 18, false, function()
         local mode = ns.DB.season or "plain"
         local nextMode = "plain"
         for i, m in ipairs(SEA_ORDER) do
@@ -1886,6 +2674,7 @@ function FlightMapWindow.buildUI()
         end
         ns.DB.season = nextMode ~= "plain" and nextMode or nil
         seaButton:SetText(seaText())
+        if ns.UIKit and ns.UIKit.FitFontString then ns.UIKit:FitFontString(seaButton.label, 118, 1) end
         if mainWindowFrame:IsShown() and currentState.open then FlightMapWindow.constructMainFrame() end
     end)
     seaButton:SetPoint("BOTTOMLEFT", mainWindowFrame, "BOTTOMLEFT", PAD, 2)
@@ -1895,9 +2684,111 @@ function FlightMapWindow.buildUI()
         GameTooltip:Show()
     end)
     seaButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
-    seaButton:SetScript("OnShow", function(self) self:SetText(seaText()) end)
+    seaButton:SetScript("OnShow", function(self)
+        self:SetText(seaText())
+        if ns.UIKit and ns.UIKit.FitFontString then ns.UIKit:FitFontString(self.label, 118, 1) end
+    end)
     seaButton:SetText(seaText())
+    if ns.UIKit and ns.UIKit.FitFontString then ns.UIKit:FitFontString(seaButton.label, 118, 1) end
     mainWindowFrame.seaButton = seaButton
+
+    local helpChip = CreateFrame("Button", nil, mainWindowFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    helpChip:SetSize(20, 18)
+    helpChip:SetPoint("LEFT", seaButton, "RIGHT", 4, 0)
+    if helpChip.SetBackdrop then
+        helpChip:SetBackdrop(LABEL_BACKDROP)
+        helpChip:SetBackdropColor(STYLE.bgSecondary[1], STYLE.bgSecondary[2], STYLE.bgSecondary[3], 0.90)
+        helpChip:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 0.90)
+    end
+    helpChip.label = helpChip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    helpChip.label:SetPoint("CENTER", 0, 0)
+    helpChip.label:SetText("?")
+    helpChip.label:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+    helpChip:SetScript("OnEnter", function(self)
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 1) end
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine("BayzUI - Flight Map", STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+            GameTooltip:AddLine(L.HINT or "", STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3], true)
+            GameTooltip:Show()
+        end
+    end)
+    helpChip:SetScript("OnLeave", function(self)
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 0.90) end
+        if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
+
+    local hint = mainWindowFrame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetJustifyH("LEFT")
+    if hint.SetWordWrap then hint:SetWordWrap(false) end
+    hint:SetTextColor(STYLE.textMuted[1], STYLE.textMuted[2], STYLE.textMuted[3])
+    hint:SetText(L.HINT)
+    mainWindowFrame.hintText = hint
+
+    local wbBadge = CreateFrame("Button", "BayzUIFlightMapWorldBuffBadge", mainWindowFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    wbBadge:SetHeight(18)
+    wbBadge:SetPoint("BOTTOMRIGHT", mainWindowFrame, "BOTTOMRIGHT", -PAD, 2)
+    if wbBadge.SetBackdrop then
+        wbBadge:SetBackdrop(LABEL_BACKDROP)
+        wbBadge:SetBackdropColor(0.18, 0.14, 0.05, 0.94)
+        wbBadge:SetBackdropBorderColor(0.898, 0.690, 0.290, 0.90)
+    end
+    wbBadge.label = wbBadge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    wbBadge.label:SetPoint("CENTER", 0, 0)
+    wbBadge.label:SetTextColor(1.0, 0.88, 0.50)
+    wbBadge:SetScript("OnEnter", function(self)
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.86, 0.38, 1) end
+        local wb = FlightMapWindow.FormatWorldBuffLines(nil)
+        if not (wb and #wb.lines > 0 and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(wb.header, 1.0, 0.84, 0.28)
+        for i = 1, #wb.lines do
+            local ln = wb.lines[i]
+            if ln.ready then
+                GameTooltip:AddDoubleLine(ln.left, ln.right, 0.929, 0.957, 0.969, 0.35, 0.90, 0.45)
+            else
+                GameTooltip:AddDoubleLine(ln.left, ln.right, 0.929, 0.957, 0.969, 1.0, 0.78, 0.35)
+            end
+        end
+        GameTooltip:Show()
+    end)
+    wbBadge:SetScript("OnLeave", function(self)
+        if self.SetBackdropBorderColor then self.SetBackdropBorderColor(0.898, 0.690, 0.290, 0.90) end
+        if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
+    wbBadge:Hide()
+    mainWindowFrame.wbBadge = wbBadge
+
+    syncFooterLayout = function()
+        if not mainWindowFrame then return end
+        local totalW = mainWindowFrame:GetWidth() or MIN_WIDTH
+        local seaW = (seaButton:GetWidth() or 126) + 20 + 8
+        local wbW = (wbBadge:IsShown() and ((wbBadge:GetWidth() or 100) + 10)) or 0
+        local gapW = totalW - 2 * PAD - seaW - wbW
+        hint:ClearAllPoints()
+        hint:SetPoint("LEFT", helpChip, "RIGHT", 6, 0)
+        if wbBadge:IsShown() then
+            hint:SetPoint("RIGHT", wbBadge, "LEFT", -8, 0)
+        else
+            hint:SetPoint("RIGHT", mainWindowFrame, "BOTTOMRIGHT", -PAD, 11)
+        end
+        hint:SetShown(gapW >= 120)
+    end
+
+    function mainWindowFrame.SyncWorldBuffBadge()
+        local summary = FlightMapWindow.FormatWorldBuffSummary()
+        if summary and summary ~= "" then
+            wbBadge.label:SetText(summary)
+            local getW = wbBadge.label.GetUnboundedStringWidth or wbBadge.label.GetStringWidth
+            local rawW = (type(getW) == "function" and tonumber(getW(wbBadge.label))) or 100
+            local w = max(96, min(220, ceil(rawW + 16)))
+            wbBadge:SetWidth(w)
+            wbBadge:Show()
+        else
+            wbBadge:Hide()
+        end
+        if syncFooterLayout then syncFooterLayout() end
+    end
 
     FlightMapWindow.commitPosition()
 end
@@ -1952,6 +2843,9 @@ function FlightMapWindow.constructMainFrame()
         if apiInfo and apiInfo.name and apiInfo.name ~= "" then titleStr = titleStr .. " - " .. apiInfo.name end
     end
     titleText:SetText(titleStr)
+    if ns.SmartRouter and ns.SmartRouter.CacheKnownNodes and mapID and ns.snap then
+        ns.SmartRouter.CacheKnownNodes(mapID, ns.snap.list)
+    end
     renderFlightMapCanvas()
     return true
 end
@@ -1972,6 +2866,7 @@ function FlightMapWindow.openMainWindow()
     if isCallOk and evalResult then
         FlightMapWindow.suppressDefaultFlightFrames()
         mainWindowFrame:Show()
+        FlightMapWindow.syncSmartTripHighlight()
         if ns.DB.autoSearch and ns.DB.showList and destinationListPanel and destinationListPanel:IsShown() and destinationListPanel.search then
             destinationListPanel.search:SetFocus()
         end
@@ -1983,6 +2878,8 @@ function FlightMapWindow.openMainWindow()
 end
 
 function FlightMapWindow.closeActiveWindow()
+    FlightMapWindow.stopSmartTripPulse()
+    if smartTripBanner then smartTripBanner:Hide() end
     if mainWindowFrame then mainWindowFrame:Hide() end
     FlightMapWindow.restoreDefaultFlightFrames()
     currentState.nodes, currentState.art, currentState.bySlot, currentState.pinByNode, currentState.currentPin = nil, nil, nil, nil, nil
@@ -2110,6 +3007,17 @@ ns.Render = renderFlightMapCanvas
 ns.RenderList = function() if paintList then paintList() end end
 ns.GetMainFrame = function() return mainWindowFrame end
 ns.GetListPanel = function() return destinationListPanel end
+ns.GetSmartTripBanner = function() return smartTripBanner end
+ns.GetSmartTripPulse = function() return smartTripPulseFrame end
+
+if ns.SmartRouter and ns.SmartRouter.OnTripChanged then
+    ns.SmartRouter.OnTripChanged(function()
+        FlightMapWindow.syncSmartTripHighlight()
+        if mainWindowFrame and mainWindowFrame:IsShown() and currentState.open then
+            FlightMapWindow.scheduleRender()
+        end
+    end)
+end
 
 ns.RestoreBlizzard = ns.RestoreDefaultFlightFrame
 FlightMapWindow.RestoreDefaultFlightFrame = ns.RestoreDefaultFlightFrame

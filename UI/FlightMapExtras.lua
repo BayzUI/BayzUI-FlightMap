@@ -583,9 +583,17 @@ local function nameString(i)
 end
 
 local function setMapFont(fs, size)
-    local fo = _G.GameFontNormal or _G.GameFontHighlightSmall
-    local file = fo and fo.GetFont and fo:GetFont()
-    if file and fs.SetFont then fs:SetFont(file, size, "OUTLINE") else ns.SetFontSize(fs, size) end
+    if not fs then return end
+    local h = tonumber(size) or 12
+    local look = rawget(_G, "BayzUILook")
+    if type(look) == "table" and type(look.Text) == "function" then
+        if fs.GetFontObject and not fs:GetFontObject() and _G.GameFontHighlightSmall and fs.SetFontObject then
+            pcall(fs.SetFontObject, fs, _G.GameFontHighlightSmall)
+        end
+        if fs.SetTextScale then pcall(fs.SetTextScale, fs, 1) end
+        if pcall(look.Text, fs, "outline", { height = h }) then return end
+    end
+    ns.SetFontSize(fs, h, "OUTLINE")
 end
 
 local function view(nx, ny)

@@ -42,11 +42,17 @@ Data\ZoneLabels.lua
 Modules\FlightRouteEngine.lua
 UI\FlightBar.lua
 Libs\BayzUIMiniGames\MiniGames.lua
+Libs\BayzUIMiniGames\Rankings.lua
 Libs\BayzUIMiniGames\Games\Minesweeper.lua
 Libs\BayzUIMiniGames\Games\Memory.lua
 Libs\BayzUIMiniGames\Games\Puzzle.lua
 Libs\BayzUIMiniGames\Games\Solitaire.lua
 Libs\BayzUIMiniGames\Games\Sudoku.lua
+Libs\BayzUIMiniGames\Games\RhythmCharts.lua
+Libs\BayzUIMiniGames\Games\RhythmEngine.lua
+Libs\BayzUIMiniGames\Games\Rhythm.lua
+Libs\BayzUIMiniGames\Games\BubbleEngine.lua
+Libs\BayzUIMiniGames\Games\Bubble.lua
 Libs\BayzUISettings\Settings.lua
 UI\FlightMapExtras.lua
 UI\FlightMapWindow.lua
