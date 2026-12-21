@@ -781,7 +781,11 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:RegisterEvent("UNIT_FACTION")
+if type(events.RegisterUnitEvent) == "function" then
+    pcall(events.RegisterUnitEvent, events, "UNIT_FACTION", "player")
+else
+    events:RegisterEvent("UNIT_FACTION")
+end
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event, name)
     if event == "PLAYER_REGEN_ENABLED" then

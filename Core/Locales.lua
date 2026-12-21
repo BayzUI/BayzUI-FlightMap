@@ -1284,3 +1284,84 @@ LOCALES.koKR["SMART_TRANSIT_EK_TO_KAL_N"] = "무법항 → 톱니항 배 이용"
 LOCALES.koKR["SMART_TRANSIT_KAL_TO_EK_A"] = "테라모어 → 메네실 또는 아우버다인 → 스톰윈드·메네실 배 이용"
 LOCALES.koKR["SMART_TRANSIT_KAL_TO_EK_H"] = "오그리마 → 언더시티·그롬골 비행선 또는 톱니항 → 무법항 배 이용"
 LOCALES.koKR["SMART_TRANSIT_KAL_TO_EK_N"] = "톱니항 → 무법항 배 이용"
+
+local liveTransitStrings = {
+    enUS = {
+        OPT_LIVE_TRANSIT = "Live boat, zeppelin & tram timetable",
+        OPT_LIVE_TRANSIT_TIP = "Shows P2P-synced arrival countdowns for boats, zeppelins, and the Deeprun Tram near docks and on the World Map.",
+        TRANSIT_WAIT = "Waiting for live sync",
+        TRANSIT_DOCKED_FMT = "Docked · departs %s",
+        TRANSIT_INCOMING_FMT = "Arrives in %s",
+        TRANSIT_SRC_SHARED = "Live P2P shared",
+        TRANSIT_SRC_LOCAL = "Local record",
+    },
+    koKR = {
+        OPT_LIVE_TRANSIT = "배·비행선·지하철 실시간 시간표",
+        OPT_LIVE_TRANSIT_TIP = "부두 근처와 세계지도에 배·비행선·깊은굴 지하철 도착 카운트다운을 P2P 공유로 표시합니다.",
+        TRANSIT_WAIT = "첫 탑승·공유 대기",
+        TRANSIT_DOCKED_FMT = "정박 중 · %s 뒤 출발",
+        TRANSIT_INCOMING_FMT = "%s 뒤 도착",
+        TRANSIT_SRC_SHARED = "실시간 P2P 공유",
+        TRANSIT_SRC_LOCAL = "로컬 기록",
+    },
+    deDE = {
+        OPT_LIVE_TRANSIT = "Live-Fahrplan für Schiffe, Zeppeline & Bahn",
+        OPT_LIVE_TRANSIT_TIP = "Zeigt P2P-synchronisierte Abfahrts- und Ankunftszeiten für Schiffe, Zeppeline und die Tiefenbahn.",
+        TRANSIT_WAIT = "Warte auf Synchronisierung",
+        TRANSIT_DOCKED_FMT = "Angelegt · Abfahrt in %s",
+        TRANSIT_INCOMING_FMT = "Ankunft in %s",
+        TRANSIT_SRC_SHARED = "Live P2P geteilt",
+        TRANSIT_SRC_LOCAL = "Lokal erfasst",
+    },
+    frFR = {
+        OPT_LIVE_TRANSIT = "Horaires en direct (bateaux, zeppelins, tram)",
+        OPT_LIVE_TRANSIT_TIP = "Affiche les comptes à rebours P2P des bateaux, zeppelins et du tram des profondeurs.",
+        TRANSIT_WAIT = "En attente de synchro",
+        TRANSIT_DOCKED_FMT = "À quai · départ dans %s",
+        TRANSIT_INCOMING_FMT = "Arrivée dans %s",
+        TRANSIT_SRC_SHARED = "Partagé en P2P",
+        TRANSIT_SRC_LOCAL = "Enregistrement local",
+    },
+    esES = {
+        OPT_LIVE_TRANSIT = "Horario en vivo (barcos, zepelines y tranvía)",
+        OPT_LIVE_TRANSIT_TIP = "Muestra cuentas atrás P2P de barcos, zepelines y el Tranvía Subterráneo en muelles y el mapa.",
+        TRANSIT_WAIT = "Esperando sincronización",
+        TRANSIT_DOCKED_FMT = "Atracado · sale en %s",
+        TRANSIT_INCOMING_FMT = "Llega en %s",
+        TRANSIT_SRC_SHARED = "Compartido P2P",
+        TRANSIT_SRC_LOCAL = "Registro local",
+    },
+    ruRU = {
+        OPT_LIVE_TRANSIT = "Расписание кораблей, дирижаблей и поезда",
+        OPT_LIVE_TRANSIT_TIP = "Показывает синхронизированный P2P таймер прибытия кораблей, дирижаблей и подземного поезда.",
+        TRANSIT_WAIT = "Ожидание синхронизации",
+        TRANSIT_DOCKED_FMT = "У причала · отплытие через %s",
+        TRANSIT_INCOMING_FMT = "Прибытие через %s",
+        TRANSIT_SRC_SHARED = "Синхронизация P2P",
+        TRANSIT_SRC_LOCAL = "Локальная запись",
+    },
+    zhCN = {
+        OPT_LIVE_TRANSIT = "船只、飞艇与地铁实时时刻表",
+        OPT_LIVE_TRANSIT_TIP = "在码头附近与世界地图上通过 P2P 共享显示船只、飞艇与矿道地铁的到达倒计时。",
+        TRANSIT_WAIT = "等待实时同步",
+        TRANSIT_DOCKED_FMT = "停靠中 · %s 后出发",
+        TRANSIT_INCOMING_FMT = "%s 后到达",
+        TRANSIT_SRC_SHARED = "实时 P2P 共享",
+        TRANSIT_SRC_LOCAL = "本地记录",
+    },
+    zhTW = {
+        OPT_LIVE_TRANSIT = "船隻、飛艇與地鐵即時時刻表",
+        OPT_LIVE_TRANSIT_TIP = "在碼頭附近與世界地圖上透過 P2P 共享顯示船隻、飛艇與礦道地鐵的抵達倒數。",
+        TRANSIT_WAIT = "等待即時同步",
+        TRANSIT_DOCKED_FMT = "停靠中 · %s 後出發",
+        TRANSIT_INCOMING_FMT = "%s 後抵達",
+        TRANSIT_SRC_SHARED = "即時 P2P 共享",
+        TRANSIT_SRC_LOCAL = "本機記錄",
+    },
+}
+for loc, tbl in pairs(liveTransitStrings) do
+    local dst = LOCALES[loc]
+    if dst then
+        for k, v in pairs(tbl) do dst[k] = v end
+    end
+end

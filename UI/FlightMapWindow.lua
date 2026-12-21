@@ -1829,9 +1829,19 @@ function FlightMapWindow.buildList()
     ns.UIKit:FitFontString(favOnlyBtn.label, LIST_W - 26, 1)
     favOnlyBtn:SetScript("OnEnter", function(self)
         if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.84, 0.28, 1) end
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(isKoLocale() and "즐겨찾기만 보기" or "Favorites Only", 1.0, 0.84, 0.28)
+            GameTooltip:AddLine(isKoLocale()
+                and "즐겨찾기(★)로 등록한 비행 지점만 골라 봅니다. 목록 각 행의 ☆ 클릭으로 추가·해제합니다."
+                or "Show only favorited flight points. Click ☆ on any row to toggle favorites.",
+                0.92, 0.95, 0.98, true)
+            GameTooltip:Show()
+        end
     end)
-    favOnlyBtn:SetScript("OnLeave", function()
+    favOnlyBtn:SetScript("OnLeave", function(self)
         paintList()
+        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
     favOnlyBtn:SetScript("OnClick", function()
         favOnly = not favOnly
@@ -2221,9 +2231,19 @@ function FlightMapWindow.createSmartTripControls()
     end)
     banner:SetScript("OnEnter", function(self)
         if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.94, 0.55, 1.0) end
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+            GameTooltip:SetText(isKoLocale() and "추천 비행 경로" or "Smart Flight Route", 1.0, 0.86, 0.36)
+            GameTooltip:AddLine(isKoLocale()
+                and "클릭: 추천 비행 지점으로 바로 출발합니다. 오른쪽 [취소] 버튼으로 경로를 해제합니다."
+                or "Click: Fly immediately to the recommended flight point. Click Cancel on the right to clear.",
+                0.92, 0.95, 0.98, true)
+            GameTooltip:Show()
+        end
     end)
     banner:SetScript("OnLeave", function(self)
         if self.SetBackdropBorderColor then self:SetBackdropBorderColor(1.0, 0.82, 0.25, 1.0) end
+        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
     end)
     banner:Hide()
     smartTripBanner = banner

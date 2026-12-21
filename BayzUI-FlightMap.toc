@@ -40,6 +40,7 @@ Core\WorldMapDock.lua
 Data\RouteDistances.lua
 Data\ZoneLabels.lua
 Modules\FlightRouteEngine.lua
+Modules\LiveTransit.lua
 UI\FlightBar.lua
 Libs\BayzUIMiniGames\MiniGames.lua
 Libs\BayzUIMiniGames\Rankings.lua

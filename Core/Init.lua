@@ -100,6 +100,7 @@ ns.defaults = {
     confirmFlight     = false,
     worldMapFlights   = true,
     worldMapAutoAlign = true,
+    liveTransit       = true,
     autoSearch        = false,
     showList          = true,
     listSort          = "name",

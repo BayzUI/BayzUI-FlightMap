@@ -439,7 +439,8 @@ end
 
 if ns.Share and ns.Share.RegisterKind then
     ns.Share.RegisterKind("T", {
-        own = function()
+        budgetOwn = true,
+        own = function(pause)
             local out = {}
             local db = ns.DB
             if type(db) ~= "table" then return out end
@@ -447,6 +448,7 @@ if ns.Share and ns.Share.RegisterKind then
                 if type(secs) == "number" and secs >= MIN_SHARED_FLIGHT_SECS and secs <= MAX_SHARED_FLIGHT_SECS and FlightRouteEngine.isNodeKey(key) then
                     out[#out + 1] = "n" .. math.floor(secs + 0.5) .. "," .. key
                 end
+                if pause then pause() end
             end
 
             local lang = FlightRouteEngine.clientLocale()
@@ -457,6 +459,7 @@ if ns.Share and ns.Share.RegisterKind then
                     local body = lang .. "," .. math.floor(secs + 0.5) .. "," .. route
                     if not route:find("|", 1, true) and #body < 200 then out[#out + 1] = body end
                 end
+                if pause then pause() end
             end
             return out
         end,

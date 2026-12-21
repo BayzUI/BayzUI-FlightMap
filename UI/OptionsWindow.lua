@@ -286,6 +286,17 @@ local function ensureWindow()
                                 end },
                             toggleRow("arrivalAlert", "OPT_ALERT"),
                             toggleRow("soonAlert", "OPT_SOON"),
+                            { kind = "toggle", key = "liveTransit",
+                                text = function() return L.OPT_LIVE_TRANSIT or tr("배·비행선·지하철 실시간 시간표", "Live boat, zeppelin & tram timetable") end,
+                                tip = function() return L.OPT_LIVE_TRANSIT_TIP or tr("부두 근처와 세계지도에 배·비행선·깊은굴 지하철 도착 카운트다운을 P2P 공유로 표시합니다.", "Shows P2P-synced arrival countdowns for boats, zeppelins, and the Deeprun Tram near docks and on the World Map.") end,
+                                get = function() return not ns.DB or ns.DB.liveTransit ~= false end,
+                                set = function(v)
+                                    if ns.DB then ns.DB.liveTransit = v and true or false end
+                                    if ns.LiveTransit then
+                                        pcall(ns.LiveTransit.RenderPins)
+                                        pcall(ns.LiveTransit.UpdateDockHUD)
+                                    end
+                                end },
                             { kind = "action", key = "preview",
                                 text = { "비행 지도 미리보기 (/bzfl preview)", "Open Flight Map Preview" },
                                 hidden = function() return type(ns.OpenPreview) ~= "function" end,
