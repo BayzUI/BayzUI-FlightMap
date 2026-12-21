@@ -1,9 +1,9 @@
-# v1.0.2
+# v1.0.3
 
 ### 한국어
-- 실시간 배·비행선·깊은굴 지하철 도착 시간표 기능 추가: 사용자 간 조용한 P2P 공유로 부두 핀과 근처 카운트다운 HUD를 표시합니다.
-- 비행 지도 창 컨트롤의 마우스오버 툴팁을 보강하고 이벤트 유닛 필터링과 공용 라이브러리를 최적화했습니다.
+- 최근 클릭·사용한 BayzUI 창이 자동으로 최상단에 표시되도록 공용 창 포커스 관리를 추가했습니다.
+- 이동 가능한 비행 지도 및 설정 창을 게임 화면 밖으로도 자유롭게 옮길 수 있도록 화면 경계 제한을 해제했습니다.
 
 ### English
-- Added real-time Boat, Zeppelin, and Deeprun Tram arrival timetables with silent peer sync, map dock pins, and a nearby countdown HUD.
-- Added missing hover tooltips in the Flight Map window and optimized event listeners and shared libraries.
+- Added shared BayzUI window focus management so the most recently used window automatically rises to the front.
+- Removed strict screen-edge clamping so movable flight map and settings windows can be dragged freely past screen borders.
