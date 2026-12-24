@@ -107,6 +107,7 @@ ns.defaults = {
     pulse             = true,
     worldArt          = true,
     zoneNames         = true,
+    dungeonNames      = true,
     questMarks        = true,
     dungeonMarks      = true,
     point             = nil,

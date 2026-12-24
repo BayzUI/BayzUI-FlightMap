@@ -1257,8 +1257,9 @@ function Extras.Render(c)
         return (l - (c.cx0 or 0)) * c.s, (r - (c.cx0 or 0)) * c.s
     end
     local labeled = {}
+    local showDungeonNames = (not ns.DB) or ns.DB.dungeonNames ~= false
     for _, it in ipairs(items) do
-        if it.text then labeled[#labeled + 1] = it end
+        if it.text and showDungeonNames then labeled[#labeled + 1] = it end
     end
     table.sort(labeled, function(p, q) return p.py < q.py end)
     local GAP = 10

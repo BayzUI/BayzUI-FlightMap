@@ -30,6 +30,8 @@ local LOCALES = {
         TT_EST_NOTE  = "The real time is recorded after you fly it once",
         BAR_SOON     = "Arriving",
         BAR_FLYING   = "Flying",
+        DEST_THUNDER_BLUFF = "Thunder Bluff",
+        DEST_RUTHERAN      = "Rut'theran Village",
         BAR_ETA      = "arrive %s",
         SETTINGS     = "Settings",
         HEAD_BASIC   = "General",
@@ -152,6 +154,8 @@ local LOCALES = {
         TT_EST_NOTE  = "한 번 날아가면 실제 시간이 기록됩니다",
         BAR_SOON     = "곧 도착",
         BAR_FLYING   = "비행 중",
+        DEST_THUNDER_BLUFF = "썬더 블러프",
+        DEST_RUTHERAN      = "루테란 마을",
         BAR_ETA      = "%s 도착",
         SETTINGS     = "설정",
         HEAD_BASIC   = "기본",
@@ -274,6 +278,8 @@ local LOCALES = {
         TT_EST_NOTE  = "Die echte Zeit wird nach dem ersten Flug gespeichert",
         BAR_SOON     = "Ankunft",
         BAR_FLYING   = "Im Flug",
+        DEST_THUNDER_BLUFF = "Donnerfels",
+        DEST_RUTHERAN      = "Rut'theran",
         BAR_ETA      = "Ankunft %s",
         SETTINGS     = "Einstellungen",
         HEAD_BASIC   = "Allgemein",
@@ -360,6 +366,8 @@ local LOCALES = {
         TT_EST_NOTE  = "Le temps réel est enregistré après un premier vol",
         BAR_SOON     = "Arrivée",
         BAR_FLYING   = "En vol",
+        DEST_THUNDER_BLUFF = "Les Pitons-du-Tonnerre",
+        DEST_RUTHERAN      = "Rut'theran",
         BAR_ETA      = "arrivée %s",
         SETTINGS     = "Options",
         HEAD_BASIC   = "Général",
@@ -446,6 +454,8 @@ local LOCALES = {
         TT_EST_NOTE  = "El tiempo real se guarda tras volar una vez",
         BAR_SOON     = "Llegando",
         BAR_FLYING   = "En vuelo",
+        DEST_THUNDER_BLUFF = "Cima del Trueno",
+        DEST_RUTHERAN      = "Aldea Rut'theran",
         BAR_ETA      = "llega %s",
         SETTINGS     = "Ajustes",
         HEAD_BASIC   = "General",
@@ -532,6 +542,8 @@ local LOCALES = {
         TT_EST_NOTE  = "Точное время сохранится после первого полёта",
         BAR_SOON     = "Прибытие",
         BAR_FLYING   = "В полёте",
+        DEST_THUNDER_BLUFF = "Громовой Утёс",
+        DEST_RUTHERAN      = "Деревня Рут'теран",
         BAR_ETA      = "прибытие в %s",
         SETTINGS     = "Настройки",
         HEAD_BASIC   = "Общие",
@@ -618,6 +630,8 @@ local LOCALES = {
         TT_EST_NOTE  = "实际飞行一次后将记录准确时间",
         BAR_SOON     = "即将到达",
         BAR_FLYING   = "飞行中",
+        DEST_THUNDER_BLUFF = "雷霆崖",
+        DEST_RUTHERAN      = "鲁瑟兰村",
         BAR_ETA      = "%s 到达",
         SETTINGS     = "设置",
         HEAD_BASIC   = "常规",
@@ -704,6 +718,8 @@ local LOCALES = {
         TT_EST_NOTE  = "實際飛行一次後將記錄準確時間",
         BAR_SOON     = "即將到達",
         BAR_FLYING   = "飛行中",
+        DEST_THUNDER_BLUFF = "雷霆崖",
+        DEST_RUTHERAN      = "魯瑟蘭村",
         BAR_ETA      = "%s 到達",
         SETTINGS     = "設定",
         HEAD_BASIC   = "一般",
@@ -1363,5 +1379,96 @@ for loc, tbl in pairs(liveTransitStrings) do
     local dst = LOCALES[loc]
     if dst then
         for k, v in pairs(tbl) do dst[k] = v end
+    end
+end
+
+local mapNamesStrings = {
+    enUS = {
+        OPT_HIDE_NAMES = "Hide all names on the map",
+        OPT_HIDE_NAMES_TIP = "Hides flight point labels, zone names, and dungeon names on the flight map at once. Hover pins to view details.",
+        OPT_DUNGEONNAMES = "Show dungeon names on the map",
+        OPT_DUNGEONNAMES_TIP = "Displays dungeon name text beside dungeon icons on the flight map. Uncheck to keep only the icons.",
+        NAMES_BTN = "Names",
+        NAMES_BTN_TIP = "Left-click: Toggle flight point names\nShift+click: Hide or show all names on the map (flight points, zones, dungeons)",
+        MSG_HIDE_NAMES = "Hide all map names: %s",
+    },
+    koKR = {
+        OPT_HIDE_NAMES = "지도 위 모든 이름 숨기기",
+        OPT_HIDE_NAMES_TIP = "비행 지도 위의 비행 지점 이름표, 구역 이름, 던전 이름을 한 번에 숨깁니다. 아이콘에 마우스를 올리면 정보를 볼 수 있습니다.",
+        OPT_DUNGEONNAMES = "지도에 던전 이름 표시",
+        OPT_DUNGEONNAMES_TIP = "비행 지도 위 던전 아이콘 옆에 던전 이름 글자를 표시합니다. 끄면 아이콘만 남습니다.",
+        NAMES_BTN = "이름",
+        NAMES_BTN_TIP = "좌클릭: 비행 지점 이름표 켜기/끄기\nShift+클릭: 지도 위 모든 이름 숨기기/보이기 (비행 지점·구역·던전)",
+        MSG_HIDE_NAMES = "지도 위 모든 이름 숨기기: %s",
+    },
+    deDE = {
+        OPT_HIDE_NAMES = "Alle Namen auf der Karte ausblenden",
+        OPT_HIDE_NAMES_TIP = "Blendet Flugpunktnamen, Zonennamen und Dungeonnamen auf der Flugkarte gleichzeitig aus. Details erscheinen beim Überfahren.",
+        OPT_DUNGEONNAMES = "Dungeonnamen auf der Karte anzeigen",
+        OPT_DUNGEONNAMES_TIP = "Zeigt Dungeonnamen neben den Dungeon-Symbolen an. Deaktivieren, um nur Symbole zu zeigen.",
+        NAMES_BTN = "Namen",
+        NAMES_BTN_TIP = "Linksklick: Flugpunktnamen ein/aus\nUmschalt+Klick: Alle Namen auf der Karte aus-/einblenden (Flugpunkte, Zonen, Dungeons)",
+        MSG_HIDE_NAMES = "Alle Kartennamen ausblenden: %s",
+    },
+    frFR = {
+        OPT_HIDE_NAMES = "Masquer tous les noms sur la carte",
+        OPT_HIDE_NAMES_TIP = "Masque d'un coup les noms des points de vol, des zones et des donjons sur la carte de vol. Survolez les icônes pour les détails.",
+        OPT_DUNGEONNAMES = "Afficher les noms des donjons sur la carte",
+        OPT_DUNGEONNAMES_TIP = "Affiche le nom à côté des icônes de donjon sur la carte de vol. Décochez pour ne garder que les icônes.",
+        NAMES_BTN = "Noms",
+        NAMES_BTN_TIP = "Clic gauche : afficher/masquer les noms des points de vol\nMaj+clic : masquer/afficher tous les noms sur la carte",
+        MSG_HIDE_NAMES = "Masquer tous les noms de la carte : %s",
+    },
+    esES = {
+        OPT_HIDE_NAMES = "Ocultar todos los nombres en el mapa",
+        OPT_HIDE_NAMES_TIP = "Oculta a la vez los nombres de puntos de vuelo, zonas y mazmorras en el mapa de vuelo. Pasa el ratón para ver detalles.",
+        OPT_DUNGEONNAMES = "Mostrar nombres de mazmorras en el mapa",
+        OPT_DUNGEONNAMES_TIP = "Muestra el nombre junto a cada icono de mazmorra en el mapa de vuelo. Desmárcalo para dejar solo los iconos.",
+        NAMES_BTN = "Nombres",
+        NAMES_BTN_TIP = "Clic izq.: mostrar/ocultar nombres de vuelos\nMayús+clic: ocultar o mostrar todos los nombres en el mapa",
+        MSG_HIDE_NAMES = "Ocultar todos los nombres del mapa: %s",
+    },
+    ruRU = {
+        OPT_HIDE_NAMES = "Скрыть все названия на карте",
+        OPT_HIDE_NAMES_TIP = "Скрывает сразу названия точек полёта, зон и подземелий на карте полётов. Наведите на значок для подробностей.",
+        OPT_DUNGEONNAMES = "Показывать названия подземелий на карте",
+        OPT_DUNGEONNAMES_TIP = "Показывает подписи рядом со значками подземелий. Снимите флажок, чтобы оставить только значки.",
+        NAMES_BTN = "Имена",
+        NAMES_BTN_TIP = "ЛКМ: вкл/выкл названия точек полёта\nShift+клик: скрыть или показать все названия на карте",
+        MSG_HIDE_NAMES = "Скрыть все названия на карте: %s",
+    },
+    zhCN = {
+        OPT_HIDE_NAMES = "隐藏地图上的所有名称",
+        OPT_HIDE_NAMES_TIP = "一键隐藏飞行地图上的飞行点标签、区域名称与地下城名称。鼠标悬停图标仍可查看详情。",
+        OPT_DUNGEONNAMES = "在地图上显示地下城名称",
+        OPT_DUNGEONNAMES_TIP = "在飞行地图的地下城图标旁显示名称文字。取消勾选后仅保留图标。",
+        NAMES_BTN = "名称",
+        NAMES_BTN_TIP = "左键：开关飞行点名称标签\nShift+左键：一键隐藏或显示地图上的全部名称（飞行点、区域、地下城）",
+        MSG_HIDE_NAMES = "隐藏地图所有名称：%s",
+    },
+    zhTW = {
+        OPT_HIDE_NAMES = "隱藏地圖上的所有名稱",
+        OPT_HIDE_NAMES_TIP = "一鍵隱藏飛行地圖上的飛行點標籤、區域名稱與地城名稱。滑鼠停留圖示仍可查看詳情。",
+        OPT_DUNGEONNAMES = "在地圖上顯示地城名稱",
+        OPT_DUNGEONNAMES_TIP = "在飛行地圖的地城圖示旁顯示名稱文字。取消勾選後僅保留圖示。",
+        NAMES_BTN = "名稱",
+        NAMES_BTN_TIP = "左鍵：開關飛行點名稱標籤\nShift+左鍵：一鍵隱藏或顯示地圖上的全部名稱（飛行點、區域、地城）",
+        MSG_HIDE_NAMES = "隱藏地圖所有名稱：%s",
+    },
+}
+for loc, tbl in pairs(mapNamesStrings) do
+    local dst = LOCALES[loc]
+    if dst then
+        for k, v in pairs(tbl) do dst[k] = v end
+    end
+end
+FLIGHT_TIPS_KO.hideMapNames = mapNamesStrings.koKR.OPT_HIDE_NAMES_TIP
+FLIGHT_TIPS_EN.hideMapNames = mapNamesStrings.enUS.OPT_HIDE_NAMES_TIP
+FLIGHT_TIPS_KO.dungeonNames = mapNamesStrings.koKR.OPT_DUNGEONNAMES_TIP
+FLIGHT_TIPS_EN.dungeonNames = mapNamesStrings.enUS.OPT_DUNGEONNAMES_TIP
+for _, loc in ipairs({ "deDE", "frFR", "esES", "ruRU", "zhCN", "zhTW" }) do
+    if ns.FLIGHT_TIPS_OTHER and ns.FLIGHT_TIPS_OTHER[loc] then
+        ns.FLIGHT_TIPS_OTHER[loc].hideMapNames = mapNamesStrings[loc].OPT_HIDE_NAMES_TIP
+        ns.FLIGHT_TIPS_OTHER[loc].dungeonNames = mapNamesStrings[loc].OPT_DUNGEONNAMES_TIP
     end
 end

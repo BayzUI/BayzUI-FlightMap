@@ -521,22 +521,59 @@ local function landingName()
     return name
 end
 
+local SPECIAL_GOSSIP_FLIGHTS = {
+    [11798] = { destKey = "DEST_THUNDER_BLUFF", est = 70 },
+    [11800] = { destKey = "DEST_RUTHERAN", est = 85 },
+}
+
+local preFlightAnchor
+
+local function npcIdFromUnit(unit)
+    if type(UnitGUID) ~= "function" then return nil end
+    local ok, guid = pcall(UnitGUID, unit)
+    if not ok or type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
+    local kind, _, _, _, _, idStr = guid:match("^([^-]+)-([^-]+)-([^-]+)-([^-]+)-([^-]+)-(%d+)")
+    if kind == "Creature" or kind == "Vehicle" then
+        return tonumber(idStr)
+    end
+    return nil
+end
+
+function InFlightTimerBar.noteGossipAnchor(npcID, mapID, x, y, now)
+    local t = now or (GetTime and GetTime() or 0)
+    if mapID == nil then mapID, x, y = playerSpot() end
+    if npcID == nil then npcID = npcIdFromUnit("npc") end
+    if npcID or mapID then
+        preFlightAnchor = { npcID = npcID, mapID = mapID, x = x, y = y, time = t }
+    end
+end
+
 function InFlightTimerBar.startSpecialFlight(now, midFlight)
     if pending or not (ns.DB and UnitOnTaxi and UnitOnTaxi("player")) then return end
+    local anchor = (not midFlight and preFlightAnchor and (now - (preFlightAnchor.time or 0)) <= 15) and preFlightAnchor or nil
+    local npcID = anchor and anchor.npcID or nil
     local mapID, x, y
+    if anchor and anchor.mapID then
+        mapID, x, y = anchor.mapID, anchor.x, anchor.y
+    elseif not midFlight then
+        mapID, x, y = playerSpot()
+    end
 
-    if not midFlight then mapID, x, y = playerSpot() end
-
-    local key = mapID and string.format("%d:%d:%d", mapID, floor(x * 50 + 0.5), floor(y * 50 + 0.5)) or nil
+    local npcKey = npcID and ("npc:" .. tostring(npcID)) or nil
+    local spotKey = (mapID and x and y) and string.format("%d:%d:%d", mapID, floor(x * 50 + 0.5), floor(y * 50 + 0.5)) or nil
+    local key = npcKey or spotKey
     if type(ns.DB.specialFlights) ~= "table" then ns.DB.specialFlights = {} end
-    local known = key and ns.DB.specialFlights[key]
+    local known = (npcKey and ns.DB.specialFlights[npcKey]) or (spotKey and ns.DB.specialFlights[spotKey])
+    local preset = npcID and SPECIAL_GOSSIP_FLIGHTS[npcID] or nil
+    local presetDest = preset and preset.destKey and L[preset.destKey] or nil
     pending = {
-        special = true, key = key, t0 = now, start = now, seenOnTaxi = true,
+        special = true, key = key, spotKey = spotKey, npcID = npcID, t0 = now, start = now, seenOnTaxi = true,
         noRecord = midFlight and true or nil,
-        dest = (type(known) == "table" and known.dest) or L.BAR_FLYING,
-        total = type(known) == "table" and tonumber(known.time) or nil,
-        recorded = type(known) == "table" and true or nil,
+        dest = (type(known) == "table" and known.dest) or presetDest or L.BAR_FLYING,
+        total = (type(known) == "table" and tonumber(known.time)) or (preset and preset.est) or nil,
+        recorded = type(known) == "table" and true or false,
     }
+    preFlightAnchor = nil
     InFlightTimerBar.saveActiveFlight()
     elapsedAcc = 0
     watcher:Show()
@@ -547,11 +584,17 @@ function InFlightTimerBar.finishSpecialFlight(dur)
     local key, arrived = pending.key, not pending.earlyLanding and not pending.noRecord
     if arrived and key and dur >= 5 and dur <= 3600 and ns.DB then
         if type(ns.DB.specialFlights) ~= "table" then ns.DB.specialFlights = {} end
-        local dest = landingName() or pending.dest
+        local preset = pending.npcID and SPECIAL_GOSSIP_FLIGHTS[pending.npcID] or nil
+        local presetDest = preset and preset.destKey and L[preset.destKey] or nil
+        local dest = landingName() or presetDest or pending.dest
         ns.DB.specialFlights[key] = { time = floor(dur + 0.5), dest = dest }
+        if pending.spotKey and pending.spotKey ~= key then
+            ns.DB.specialFlights[pending.spotKey] = { time = floor(dur + 0.5), dest = dest }
+        end
         printAddonChatMessage(L.MSG_RECORDED:format(shortName(dest), composeTime(dur)))
         InFlightTimerBar.triggerArrivalNotification()
     end
+    preFlightAnchor = nil
     InFlightTimerBar.endTracking()
     if ns.SmartRouter and ns.SmartRouter.OnFlightLanded then
         pcall(ns.SmartRouter.OnFlightLanded)
@@ -592,10 +635,18 @@ end)
 local controlFrame = CreateFrame("Frame")
 pcall(controlFrame.RegisterEvent, controlFrame, "PLAYER_CONTROL_LOST")
 pcall(controlFrame.RegisterEvent, controlFrame, "PLAYER_CONTROL_GAINED")
+pcall(controlFrame.RegisterEvent, controlFrame, "GOSSIP_SHOW")
 controlFrame:SetScript("OnEvent", function(_, event)
+    if event == "GOSSIP_SHOW" then
+        InFlightTimerBar.noteGossipAnchor()
+        return
+    end
     if not pending then
-
         if event == "PLAYER_CONTROL_LOST" and C_Timer and UnitOnTaxi then
+            local now = GetTime()
+            if not preFlightAnchor or (now - (preFlightAnchor.time or 0)) > 15 then
+                InFlightTimerBar.noteGossipAnchor(nil, nil, nil, nil, now)
+            end
             local tries = 0
             local function check()
                 tries = tries + 1

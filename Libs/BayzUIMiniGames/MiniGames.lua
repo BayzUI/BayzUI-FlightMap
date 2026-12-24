@@ -10,7 +10,7 @@ local function isSecret(v)
     return issecretvalue ~= nil and issecretvalue(v)
 end
 
-local LIB_VERSION = 11
+local LIB_VERSION = 12
 local WINDOW_NAME = "BayzUIMiniGamesWindow"
 local previous = rawget(_G, "BayzUI_MiniGames")
 if type(previous) == "table" and (tonumber(previous.version) or 0) >= LIB_VERSION then return end
@@ -3226,7 +3226,7 @@ local function build()
         if tip then
             tip:SetOwner(self, "ANCHOR_TOP")
             tip:SetText(T("daily") .. " (" .. MiniGames.DailyDateKey() .. ")", 1, 0.85, 0.23)
-            tip:AddLine(T("dailyTip"), 0.85, 0.90, 0.94, true)
+            tip:AddLine(format(T("dailyTip"), MiniGames.DailyDateKey()), 0.85, 0.90, 0.94, true)
             tip:Show()
         end
     end)

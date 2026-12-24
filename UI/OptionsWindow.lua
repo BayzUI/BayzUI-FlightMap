@@ -66,15 +66,30 @@ function SettingsDialog.resolveOpt(key)
     if key == "alpha" then return floor((1 - ns.DB.alpha) * 100 + 0.5) end
     if key == "labelSize" then return ns.DB.labelSize end
     if key == "labelCompact" then return ns.DB.labelCompact ~= false end
+    if key == "dungeonNames" then return ns.DB.dungeonNames ~= false end
+    if key == "hideMapNames" then
+        return not (ns.DB.labels or ns.DB.zoneNames or (ns.DB.dungeonNames ~= false))
+    end
     return ns.DB[key] and true or false
 end
 
 function SettingsDialog.assignOpt(key, value)
     if key == "enabled" then
         assignEnabled(value)
+    elseif key == "hideMapNames" then
+        local show = not (value and true or false)
+        ns.DB.labels = show
+        ns.DB.zoneNames = show
+        ns.DB.dungeonNames = show
+        refreshActiveView()
+        if settingsWin then settingsWin:Refresh() end
     elseif key == "worldMapFlights" then
         ns.DB.worldMapFlights = value and true or false
         if ns.RefreshWorldMap then ns.RefreshWorldMap() end
+        local mf = rawget(_G, "BayzUI_MapFinder")
+        if type(mf) == "table" and type(mf.RefreshServiceNpcPins) == "function" then
+            pcall(mf.RefreshServiceNpcPins)
+        end
     elseif key == "worldMapAutoAlign" then
         ns.DB.worldMapAutoAlign = value and true or false
         if _G.BayzUIWorldMapDock and _G.BayzUIWorldMapDock.Layout then
@@ -347,14 +362,16 @@ local function ensureWindow()
                         column = 1,
                         text = { "비행 지도 표시", "Flight Map Display" },
                         rows = {
+                            toggleRow("hideMapNames", "OPT_HIDE_NAMES"),
                             toggleRow("labels", "OPT_LABELS"),
                             toggleRow("labelCompact", "OPT_LABEL_COMPACT"),
+                            toggleRow("zoneNames", "OPT_ZONENAMES"),
+                            toggleRow("dungeonNames", "OPT_DUNGEONNAMES"),
                             toggleRow("crop", "OPT_CROP"),
                             toggleRow("showUnreachable", "OPT_ALL"),
                             toggleRow("showList", "OPT_LIST", "OPT_LIST_SUB"),
                             toggleRow("pulse", "OPT_PULSE"),
                             toggleRow("worldArt", "OPT_WORLDART"),
-                            toggleRow("zoneNames", "OPT_ZONENAMES"),
                         },
                     },
                     {
@@ -497,6 +514,10 @@ SlashCmdList.BAYZUIFLIGHTMAP = function(msg)
         SettingsDialog.toggleBooleanOption("skipGossip", L.MSG_SKIP)
     elseif cmd == "labels" then
         SettingsDialog.toggleBooleanOption("labels", L.MSG_LABELS)
+    elseif cmd == "names" or cmd == "이름" then
+        local nextHide = not SettingsDialog.resolveOpt("hideMapNames")
+        SettingsDialog.assignOpt("hideMapNames", nextHide)
+        printAddonChatMessage((L.MSG_HIDE_NAMES or "Hide all map names: %s"):format(SettingsDialog.formatBooleanStateLabel(nextHide)))
     elseif cmd == "crop" then
         SettingsDialog.toggleBooleanOption("crop", L.MSG_CROP)
     elseif cmd == "all" then

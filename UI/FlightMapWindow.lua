@@ -2089,7 +2089,9 @@ function FlightMapWindow.dismissAll()
     if CloseTaxiMap then CloseTaxiMap() end
     local tfVal = _G.TaxiFrame
 
-    if tfVal and tfVal:IsShown() and HideUIPanel and not (ns.GamePad and ns.GamePad.IsActive()) then HideUIPanel(tfVal) end
+    -- 전투 중에는 HideUIPanel이 막힌다. 게임 창은 위의 CloseTaxiMap으로 닫힌다.
+    if tfVal and tfVal:IsShown() and HideUIPanel and not (InCombatLockdown and InCombatLockdown())
+        and not (ns.GamePad and ns.GamePad.IsActive()) then HideUIPanel(tfVal) end
     if mainWindowFrame then mainWindowFrame:Hide() end
     FlightMapWindow.restoreDefaultFlightFrames()
 end
@@ -2381,8 +2383,7 @@ function FlightMapWindow.buildUI()
     end
 
     titleText = mainWindowFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    titleText:SetPoint("TOP", mainWindowFrame, "TOP", 0, -9)
-    titleText:SetWidth(260)
+    titleText:SetJustifyH("CENTER")
     if titleText.SetWordWrap then titleText:SetWordWrap(false) end
     titleText:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
     titleText:SetText(L.TITLE)
@@ -2462,6 +2463,69 @@ function FlightMapWindow.buildUI()
         if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
     end)
 
+    local namesBtn = createFlightMapButton(mainWindowFrame, 46, 22, false, function()
+        if not ns.DB then return end
+        if IsShiftKeyDown and IsShiftKeyDown() then
+            local anyShown = (ns.DB.labels or ns.DB.zoneNames or (ns.DB.dungeonNames ~= false))
+            local nextShow = not anyShown
+            ns.DB.labels = nextShow
+            ns.DB.zoneNames = nextShow
+            ns.DB.dungeonNames = nextShow
+        else
+            ns.DB.labels = not ns.DB.labels
+        end
+        if ns.SettingsDialog and ns.RefreshAllLocaleUI then
+            ns.RefreshAllLocaleUI()
+        elseif renderFlightMapCanvas then
+            renderFlightMapCanvas()
+        end
+    end)
+    namesBtn:SetPoint("LEFT", listBtn, "RIGHT", 6, 0)
+    namesBtn.label:SetFontObject("GameFontHighlightSmall")
+    mainWindowFrame.namesBtn = namesBtn
+    titleText:SetPoint("LEFT", namesBtn, "RIGHT", 6, 0)
+    titleText:SetPoint("RIGHT", close, "LEFT", -6, 0)
+    local function syncNamesBtn()
+        if not namesBtn then return end
+        local labelsOn = ns.DB and ns.DB.labels == true
+        local anyOn = ns.DB and (ns.DB.labels or ns.DB.zoneNames or (ns.DB.dungeonNames ~= false))
+        namesBtn:SetText(L.NAMES_BTN or (isKoLocale() and "이름" or "Names"))
+        if ns.UIKit and ns.UIKit.FitFontString then ns.UIKit:FitFontString(namesBtn.label, 38, 1) end
+        if labelsOn then
+            namesBtn.label:SetTextColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+            if namesBtn.SetBackdropBorderColor then namesBtn:SetBackdropBorderColor(STYLE.accent[1], STYLE.accent[2], STYLE.accent[3], 0.9) end
+        elseif anyOn then
+            namesBtn.label:SetTextColor(STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3])
+            if namesBtn.SetBackdropBorderColor then namesBtn:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 0.9) end
+        else
+            namesBtn.label:SetTextColor(STYLE.textMuted[1], STYLE.textMuted[2], STYLE.textMuted[3])
+            if namesBtn.SetBackdropBorderColor then namesBtn:SetBackdropBorderColor(STYLE.border[1], STYLE.border[2], STYLE.border[3], 0.55) end
+        end
+    end
+    mainWindowFrame.syncNamesBtn = syncNamesBtn
+    namesBtn:HookScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(L.OPT_HIDE_NAMES or (isKoLocale() and "지도 위 모든 이름 숨기기" or "Hide all names on the map"), STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+            GameTooltip:AddLine(L.NAMES_BTN_TIP or (isKoLocale()
+                and "좌클릭: 비행 지점 이름표 켜기/끄기\nShift+클릭: 지도 위 모든 이름 숨기기/보이기"
+                or "Left-click: Toggle flight point names\nShift+click: Hide or show all names on the map"),
+                STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3], true)
+            local onStr, offStr = (L.ON or "ON"), (L.OFF or "OFF")
+            local st = ("%s: %s  ·  %s: %s  ·  %s: %s"):format(
+                L.OPT_LABELS or "Labels", (ns.DB and ns.DB.labels) and onStr or offStr,
+                L.OPT_ZONENAMES or "Zones", (ns.DB and ns.DB.zoneNames) and onStr or offStr,
+                L.OPT_DUNGEONNAMES or "Dungeons", (not ns.DB or ns.DB.dungeonNames ~= false) and onStr or offStr)
+            GameTooltip:AddLine(st, STYLE.textMuted[1], STYLE.textMuted[2], STYLE.textMuted[3], true)
+            GameTooltip:Show()
+        end
+    end)
+    namesBtn:HookScript("OnLeave", function(self)
+        syncNamesBtn()
+        if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+    end)
+    syncNamesBtn()
+
     canvasViewport = CreateFrame("Frame", nil, mainWindowFrame)
     canvasViewport:SetPoint("TOP", mainWindowFrame, "TOP", 0, -(TITLE_H + KPI_H))
     if canvasViewport.SetClipsChildren then canvasViewport:SetClipsChildren(true) end
@@ -2537,6 +2601,19 @@ function FlightMapWindow.buildUI()
     end)
     clearRouteBtn:SetPoint("RIGHT", defaultBtn, "LEFT", -4, 0)
     clearRouteBtn.label:SetFontObject("GameFontHighlightSmall")
+    if clearRouteBtn.SetMotionScriptsWhileDisabled then pcall(clearRouteBtn.SetMotionScriptsWhileDisabled, clearRouteBtn, true) end
+    clearRouteBtn:HookScript("OnEnter", function(self)
+        if GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(isKoLocale() and "경로 지우기" or "Clear Route", STYLE.accent[1], STYLE.accent[2], STYLE.accent[3])
+            GameTooltip:AddLine(isKoLocale()
+                and "현재 선택된 목적지나 진행 중인 스마트 경로 안내를 해제합니다."
+                or "Clears the selected destination or active smart trip guide.",
+                STYLE.textBody[1], STYLE.textBody[2], STYLE.textBody[3], true)
+            GameTooltip:Show()
+        end
+    end)
+    clearRouteBtn:HookScript("OnLeave", function(self) if GameTooltip and GameTooltip:GetOwner() == self then GameTooltip:Hide() end end)
 
     local gamesBtn = createFlightMapButton(kpiBar, 66, 16, false, function()
         local mg = rawget(_G, "BayzUI_MiniGames")
@@ -2597,6 +2674,7 @@ function FlightMapWindow.buildUI()
 
     syncKpiStrip = function()
         if not kpiBar then return end
+        if mainWindowFrame and mainWindowFrame.syncNamesBtn then mainWindowFrame.syncNamesBtn() end
         local ko = isKoLocale()
         local mg = rawget(_G, "BayzUI_MiniGames")
         local hasMg = type(mg) == "table" and type(mg.Toggle) == "function"

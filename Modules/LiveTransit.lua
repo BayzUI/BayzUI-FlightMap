@@ -6,6 +6,7 @@ local floor, abs, max, min, format, sort =
 
 local Transit = ns.LiveTransit or {}
 ns.LiveTransit = Transit
+_G.BayzUI_LiveTransit = Transit
 
 local PREFIX = "BZFL_TRN"
 local CHANNEL_NAME = "bayzdata26"
@@ -391,9 +392,53 @@ local function acquirePin(idx, parent)
     return btn
 end
 
+function Transit.FindForStop(mapID, x, y, kind)
+    mapID = floor(safeNum(mapID) or 0)
+    x = safeNum(x)
+    y = safeNum(y)
+    if mapID <= 0 or not x or not y then return nil end
+    if x > 1 or y > 1 then x, y = x / 100, y / 100 end
+    local wantKind = kind == "zepp" and "zeppelin" or kind
+    local bestRoute, bestSide, bestDist2 = nil, nil, 0.06 * 0.06
+    for i = 1, #ROUTES do
+        local r = ROUTES[i]
+        if not wantKind or r.kind == wantKind then
+            for _, side in ipairs({ "a", "b" }) do
+                local pt = r[side]
+                if pt.mapID == mapID then
+                    local dx, dy = x - pt.x, y - pt.y
+                    local d2 = dx * dx + dy * dy
+                    if d2 <= bestDist2 then
+                        bestDist2 = d2
+                        bestRoute, bestSide = r, side
+                    end
+                end
+            end
+        end
+    end
+    if not bestRoute then return nil end
+    return bestRoute, bestSide
+end
+
+local function mapFinderOwnsTransitPins()
+    local mfDB = rawget(_G, "BayzUI_MapFinderDB")
+    if type(mfDB) ~= "table" or mfDB.showTransit == false then return false end
+    local share = rawget(_G, "BayzUI_Share")
+    if type(share) == "table" and type(share.MapMarksOn) == "function" then
+        local ok, on = pcall(share.MapMarksOn)
+        if ok and on == false then return false end
+    end
+    local isLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or rawget(_G, "IsAddOnLoaded")
+    if type(isLoaded) == "function" then
+        local ok, loaded = pcall(isLoaded, "BayzUI-MapFinder")
+        return ok and loaded == true
+    end
+    return rawget(_G, "BayzUI_MapFinder") ~= nil
+end
+
 function Transit.RenderPins()
     for i = 1, #pinPool do pinPool[i]:Hide() end
-    if not isEnabled() then return 0 end
+    if not isEnabled() or mapFinderOwnsTransitPins() then return 0 end
     local wm = rawget(_G, "WorldMapFrame")
     if not (wm and type(wm.IsShown) == "function" and wm:IsShown() and type(wm.GetCanvas) == "function") then
         return 0

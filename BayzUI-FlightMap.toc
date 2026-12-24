@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: BayzUI - Flight Map
 ## Title-enUS: BayzUI - Flight Map
 ## Title-koKR: BayzUI - Flight Map
