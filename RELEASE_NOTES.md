@@ -1,17 +1,19 @@
-# v1.0.4
+# v1.0.5
 
 ### 한국어
-- 추가: 비행 지도 위의 이름을 한 번에 숨기는 옵션. 지도 위쪽의 이름 버튼을 Shift+클릭하거나 /bzfl names 를 입력해도 됩니다.
-- 추가: 던전 이름만 따로 숨기는 옵션.
-- 추가: 달의 숲 드루이드 비행의 도착 예상 시간. 한 번 타면 실제 걸린 시간을 기억합니다.
-- 개선: 지도 애드온(BayzUI - Map Finder)과 함께 쓸 때 배·비행선 표시가 겹치지 않습니다.
-- 수정: 미니게임 오늘의 도전 툴팁에 날짜 대신 %s가 나오던 문제.
-- 수정: 전투 중에 비행 지도를 닫을 때 게임의 차단 메시지가 뜰 수 있던 문제.
+- 수정: 비행 중 여는 미니게임 창이 스페이스바와 낚시 키를 가로채던 문제를 고쳤습니다.
+- 변경: 스도쿠, 그림 퍼즐, 버블 슈터는 마우스로만 합니다. 키보드는 게임이 그대로 씁니다.
+- 변경: 리듬 게임은 스페이스바를 쓰지 않습니다. 페달은 N과 V(왼손 배치는 N)이고, 줄마다 키를 2개까지 정할 수 있습니다.
+- 변경: 리듬 게임에서 스페이스바, 상호작용 키, 낚시 키는 고를 수 없으며, 겹치면 가까운 빈 키로 바뀝니다.
+- 개선: 미니게임 기록과 순위를 한 벌 더 저장해, 애드온을 업데이트하거나 구성이 바뀌어도 남습니다.
+- 수정: 순위표가 가득 차도 내 캐릭터의 기록이 밀려나지 않습니다.
+- 수정: 다른 캐릭터로 접속했을 때 그 캐릭터가 세우지 않은 기록이 순위에 올라가지 않습니다.
 
 ### English
-- Added: an option to hide all names on the flight map. You can also Shift+click the Names button above the map or type /bzfl names.
-- Added: a separate option to hide dungeon names only.
-- Added: arrival estimates for the druid flights from Moonglade. The real flight time is remembered after your first trip.
-- Improved: boat and zeppelin pins no longer overlap when used together with BayzUI - Map Finder.
-- Fixed: the daily challenge tooltip in the mini games showed %s instead of the date.
-- Fixed: closing the flight map in combat could show a blocked action message.
+- Fixed: the mini-game window no longer takes Space and the fishing key away from the game.
+- Changed: Sudoku, the picture puzzle and Bubble Shooter are now played with the mouse only. The keyboard stays with the game.
+- Changed: the rhythm game no longer uses Space. The pedal is N and V (N in the left-hand layout), and each lane can have up to 2 keys.
+- Changed: Space, your interact key and your fishing key cannot be chosen in the rhythm game; a lane that clashes moves to a nearby free key.
+- Improved: mini-game records and rankings are saved in a second copy, so they stay after updates or changes to your addons.
+- Fixed: your own characters' records are no longer pushed off a full ranking.
+- Fixed: logging in with another character no longer puts records it did not set into the rankings.
