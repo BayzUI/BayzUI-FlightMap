@@ -128,12 +128,19 @@ function CoreConfig.validPoint(pt)
 end
 ns.IsNormalizedMapCoordinate = CoreConfig.validPoint
 
+-- First install only: accounts that already have saved settings keep theirs (db.firstLayout marks the new ones).
+function ns.FirstLayout(db)
+    db.point = { "TOP", "TOP", -168, -13 }
+    db.barPoint = { "TOP", "TOP", -30, -22 }
+end
+
 function ns.InitDB()
     if type(_G.BayzUI_FlightMapDB) ~= "table" and type(_G.BayzUI_FlightMapDB) == "table" then
         _G.BayzUI_FlightMapDB = _G.BayzUI_FlightMapDB
     end
     if type(_G.BayzUI_FlightMapDB) ~= "table" then
-        _G.BayzUI_FlightMapDB = {}
+        _G.BayzUI_FlightMapDB = { firstLayout = 1 }
+        ns.FirstLayout(_G.BayzUI_FlightMapDB)
     end
     _G.BayzUI_FlightMapDB = _G.BayzUI_FlightMapDB
     local CONST_DB = _G.BayzUI_FlightMapDB

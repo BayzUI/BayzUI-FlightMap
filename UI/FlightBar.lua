@@ -775,8 +775,13 @@ ns.SyncFlightBarMiniGames = InFlightTimerBar.syncMiniGamesPill
 
 function ns.ResetFlightTimerBarPosition()
     if flightTimerBarFrame then
+        local p = ns.DB and ns.DB.barPoint
         flightTimerBarFrame:ClearAllPoints()
-        flightTimerBarFrame:SetPoint("TOP", UIParent, "TOP", 0, -140)
+        if type(p) == "table" and p[1] then
+            flightTimerBarFrame:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
+        else
+            flightTimerBarFrame:SetPoint("TOP", UIParent, "TOP", 0, -140)
+        end
     end
 end
 

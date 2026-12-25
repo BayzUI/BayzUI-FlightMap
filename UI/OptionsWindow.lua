@@ -336,6 +336,7 @@ local function ensureWindow()
                                 run = function(w)
                                     if ns.DB then
                                         ns.DB.point, ns.DB.barPoint, ns.DB.scale = nil, nil, 1.0
+                                        if ns.DB.firstLayout then ns.FirstLayout(ns.DB) end
                                         ns.DB.worldMapControlPoint = nil
                                         ns.DB.worldMapAutoAlign = true
                                         ns.DB.settingsPoint = nil
@@ -549,6 +550,7 @@ SlashCmdList.BAYZUIFLIGHTMAP = function(msg)
         printAddonChatMessage(L.MSG_ALPHA:format(SettingsDialog.resolveOpt("alpha")))
     elseif cmd == "reset" then
         ns.DB.point, ns.DB.barPoint, ns.DB.scale = nil, nil, 1.0
+        if ns.DB.firstLayout then ns.FirstLayout(ns.DB) end
         if ns.ResetFlightTimerBarPosition then ns.ResetFlightTimerBarPosition() end
         if ns.GetMainFrame() then commitPosition() end
         printAddonChatMessage(L.MSG_RESET)
