@@ -10,7 +10,7 @@ local function isSecret(v)
     return issecretvalue ~= nil and issecretvalue(v)
 end
 
-local LIB_VERSION = 12
+local LIB_VERSION = 13
 local WINDOW_NAME = "BayzUIMiniGamesWindow"
 local previous = rawget(_G, "BayzUI_MiniGames")
 if type(previous) == "table" and (tonumber(previous.version) or 0) >= LIB_VERSION then return end
@@ -243,11 +243,11 @@ local STR = {
         autoOff = "비행할 때 미니게임 창을 자동으로 열지 않습니다. 다시 켜려면 /미니게임 창 아래의 '비행을 시작하면 자동으로 열기'를 선택하세요.",
         h_mines = "왼쪽 클릭: 열기 · 오른쪽 클릭: 오크 표시 · 숫자 꾹 누르기/클릭: 3×3 주변 열기",
         h_memory = "같은 그림 두 장을 찾으세요.",
-        h_puzzle = "클릭·방향키·WASD로 조각을 밀어 그림을 완성하세요!",
+        h_puzzle = "빈칸 옆 조각을 클릭해 밀어서 그림을 완성하세요!",
         h_solitaire = "빨강·파랑 교대 배치 · 더블/우클릭: 자동 이동",
-        h_sudoku = "칸 선택 후 영웅(1~9) 입력 · N: 메모 · Z: 되돌리기 · H: 힌트",
+        h_sudoku = "칸을 클릭하고 아래에서 영웅(1~9)을 고르세요 · 우클릭: 지우기",
         h_rhythm = "곡과 모드를 고르고 시작 · R: 빠른 재시작 · 자동/노페일은 순위 제외",
-        h_bubble = "마우스·←→ 조준 · 클릭/Space 발사 · 우클릭/S 교체 · R: 재시작",
+        h_bubble = "마우스 조준 · 좌클릭 발사 · 우클릭 교체",
         autoFinish = "자동 완료",
         resizeTip = "오른쪽 아래 모서리를 끌거나 Ctrl + 휠로 창 크기를 바꿉니다. 우클릭: 크기 초기화",
         rankings = "순위표",
@@ -318,11 +318,11 @@ local STR = {
         autoOff = "The mini games window will no longer open on flights. To turn it back on, tick 'Open when a flight starts' at the bottom of /bzgames.",
         h_mines = "Left-click: reveal · Right-click: mark orc · Hold/click number: 3x3 chord",
         h_memory = "Find the pairs of matching pictures.",
-        h_puzzle = "Click or use Arrows/WASD to slide tiles and complete the picture!",
+        h_puzzle = "Click tiles next to the gap to slide them and complete the picture!",
         h_solitaire = "Alternate red & blue · Double/Right-click: smart move",
-        h_sudoku = "Click a cell, pick hero (1–9) · N: Notes · Z: Undo · H: Hint",
+        h_sudoku = "Click a cell, then pick a hero (1–9) below · Right-click: erase",
         h_rhythm = "Pick a track & mode and Play · R: Quick Retry · Auto/NoFail unranked",
-        h_bubble = "Mouse/←→ aim · Click/Space shoot · RMB/S swap · R: Restart",
+        h_bubble = "Mouse: aim · Left-click: shoot · Right-click: swap",
         autoFinish = "Auto finish",
         resizeTip = "Drag the bottom-right corner or Ctrl + wheel to resize. Right-click resets scale.",
         rankings = "Rankings",
@@ -392,11 +392,11 @@ local STR = {
         autoOpen = "Beim Flugstart öffnen",
         h_mines = "Links: aufdecken · Rechts: Ork markieren · Zahl: 3x3 öffnen",
         h_memory = "Finde die Paare gleicher Bilder.",
-        h_puzzle = "Klick oder Pfeile/WASD zum Verschieben!",
+        h_puzzle = "Klicke Teile neben der Lücke, um sie zu verschieben!",
         h_solitaire = "Rot & Blau wechseln · Doppel-/Rechtsklick: Auto-Zug",
-        h_sudoku = "Feld wählen, Held (1–9) · N: Notizen · Z: Zurück · H: Tipp",
+        h_sudoku = "Feld anklicken, unten Held (1–9) wählen · Rechtsklick: löschen",
         h_rhythm = "Titel & Modus wählen · R: Neustart · Auto/NoFail ohne Rang",
-        h_bubble = "Maus/←→ zielen · Klick/Space schießen · Rechts/S tauschen · R: Neu",
+        h_bubble = "Maus: zielen · Linksklick: schießen · Rechtsklick: tauschen",
         autoFinish = "Auto-Ende",
         resizeTip = "Untere rechte Ecke ziehen oder Strg + Mausrad.",
         rankings = "Rangliste",
@@ -430,11 +430,11 @@ local STR = {
         autoOpen = "Ouvrir au début d'un vol",
         h_mines = "Clic gauche : révéler · Clic droit : marquer · Chiffre : ouvrir autour",
         h_memory = "Trouvez les paires d'images identiques.",
-        h_puzzle = "Cliquez ou Flèches/WASD pour glisser les pièces !",
+        h_puzzle = "Cliquez les pièces près du vide pour les glisser !",
         h_solitaire = "Alternez rouge et bleu · Double/Clic droit : auto",
-        h_sudoku = "Cliquez une case (1–9) · N : Notes · Z : Annuler · H : Indice",
+        h_sudoku = "Cliquez une case, puis un héros (1–9) en bas · Clic droit : effacer",
         h_rhythm = "Choisissez un morceau · R : Rejouer · Auto/NoFail non classé",
-        h_bubble = "Souris/←→ viser · Clic/Espace tirer · Droit/S échanger · R : Rejouer",
+        h_bubble = "Souris : viser · Clic gauche : tirer · Clic droit : échanger",
         autoFinish = "Finir auto",
         resizeTip = "Glissez le coin inférieur droit ou Ctrl + molette.",
         rankings = "Classement",
@@ -468,11 +468,11 @@ local STR = {
         autoOpen = "Abrir al empezar un vuelo",
         h_mines = "Izq: abrir · Der: marcar orco · Número: abrir alrededor",
         h_memory = "Encuentra las parejas de imágenes iguales.",
-        h_puzzle = "¡Haz clic o usa Flechas/WASD para deslizar piezas!",
+        h_puzzle = "¡Haz clic en las piezas junto al hueco para deslizarlas!",
         h_solitaire = "Alterna rojo y azul · Doble/Clic der: mover",
-        h_sudoku = "Pulsa casilla (1–9) · N: Notas · Z: Deshacer · H: Pista",
+        h_sudoku = "Pulsa una casilla y elige héroe (1–9) abajo · Clic der.: borrar",
         h_rhythm = "Elige pista y modo · R: Reintentar · Auto/NoFail sin rango",
-        h_bubble = "Ratón/←→ apuntar · Clic/Espacio tirar · Der/S cambiar · R: Reiniciar",
+        h_bubble = "Ratón: apuntar · Clic izq.: tirar · Clic der.: cambiar",
         autoFinish = "Terminar",
         resizeTip = "Arrastra la esquina inferior derecha o Ctrl + rueda.",
         rankings = "Clasificación",
@@ -506,11 +506,11 @@ local STR = {
         autoOpen = "Открывать при начале полёта",
         h_mines = "ЛКМ: открыть · ПКМ: пометить · Цифра: открыть вокруг",
         h_memory = "Найдите пары одинаковых картинок.",
-        h_puzzle = "Клик или стрелки/WASD — двигайте плитки!",
+        h_puzzle = "Кликайте плитки рядом с пустой клеткой, чтобы двигать их!",
         h_solitaire = "Красные и синие по очереди · ПКМ/Дв.клик: в базу",
-        h_sudoku = "Клетка и цифра (1–9) · N: заметки · Z: отмена · H: подсказка",
+        h_sudoku = "Клик по клетке, затем герой (1–9) внизу · ПКМ: стереть",
         h_rhythm = "Выберите трек · R: заново · Авто/NoFail без рейтинга",
-        h_bubble = "Мышь/←→ прицел · Клик/Пробел выстрел · ПКМ/S смена · R: заново",
+        h_bubble = "Мышь: прицел · ЛКМ: выстрел · ПКМ: смена",
         autoFinish = "Доиграть",
         resizeTip = "Тяните правый нижний угол или Ctrl + колесо.",
         rankings = "Рейтинг",
@@ -544,11 +544,11 @@ local STR = {
         autoOpen = "开始飞行时自动打开",
         h_mines = "左键：翻开 · 右键：标记 · 点数字：翻开周围",
         h_memory = "找出相同图案的两张牌。",
-        h_puzzle = "点击或方向键/WASD滑动方块拼出图画！",
+        h_puzzle = "点击空格旁的方块滑动，拼出图画！",
         h_solitaire = "红蓝交替叠放 · 双击/右键：自动移动",
-        h_sudoku = "点格子选英雄(1–9) · N：笔记 · Z：撤销 · H：提示",
+        h_sudoku = "点击格子，再选下方英雄(1–9) · 右键：清除",
         h_rhythm = "选曲开始 · R：快速重开 · 自动/不败不计排行",
-        h_bubble = "鼠标/←→ 瞄准 · 点击/Space 发射 · 右键/S 交换 · R：重开",
+        h_bubble = "鼠标瞄准 · 左键发射 · 右键交换",
         autoFinish = "自动完成",
         resizeTip = "拖动右下角或 Ctrl + 滚轮缩放。右键重置大小。",
         rankings = "排行榜",
@@ -582,11 +582,11 @@ local STR = {
         autoOpen = "開始飛行時自動開啟",
         h_mines = "左鍵：翻開 · 右鍵：標記 · 點數字：翻開周圍",
         h_memory = "找出相同圖案的兩張牌。",
-        h_puzzle = "點擊或方向鍵/WASD滑動方塊拼出圖畫！",
+        h_puzzle = "點擊空格旁的方塊滑動，拼出圖畫！",
         h_solitaire = "紅藍交替疊放 · 雙擊/右鍵：自動移動",
-        h_sudoku = "點格子選英雄(1–9) · N：筆記 · Z：復原 · H：提示",
+        h_sudoku = "點擊格子，再選下方英雄(1–9) · 右鍵：清除",
         h_rhythm = "選曲開始 · R：快速重開 · 自動/不敗不計排行",
-        h_bubble = "滑鼠/←→ 瞄準 · 點擊/Space 發射 · 右鍵/S 交換 · R：重開",
+        h_bubble = "滑鼠瞄準 · 左鍵發射 · 右鍵交換",
         autoFinish = "自動完成",
         resizeTip = "拖曳右下角或 Ctrl + 滾輪縮放。右鍵重設大小。",
         rankings = "排行榜",
@@ -1315,7 +1315,14 @@ function MiniGames.SetStatus(text)
     if win and win.status then win.status:SetText(text or "") end
 end
 
-local function applyKeyboardCapture(enable, propagate)
+-- Only a game that handles keys (the rhythm game) takes the keyboard; the others are played with the mouse, so every
+-- key stays with the game. What they ask to capture then means the gamepad buttons only.
+local function gameTakesKeys()
+    local game = state.game and MiniGames.games[state.game]
+    return keyCaptureWanted and game ~= nil and type(game.OnKeyDown) == "function"
+end
+
+local function applyKeyboardCapture(enable, propagate, pad)
     if not win then return end
     if inCombat() then
         -- Never call EnableKeyboard(true) or SetPropagateKeyboardInput during combat lockdown
@@ -1327,7 +1334,7 @@ local function applyKeyboardCapture(enable, propagate)
     end
     local on = enable and true or false
     if win.EnableKeyboard then pcall(win.EnableKeyboard, win, on) end
-    if win.EnableGamePadButton then pcall(win.EnableGamePadButton, win, on) end
+    if win.EnableGamePadButton then pcall(win.EnableGamePadButton, win, on or (pad and true or false)) end
     if win.SetPropagateKeyboardInput and not inEscapeConsume then
         local prop = (propagate ~= nil) and (propagate and true or false) or (not on)
         pcall(win.SetPropagateKeyboardInput, win, prop)
@@ -1346,10 +1353,12 @@ local function syncKeyboardCapture()
         applyKeyboardCapture(false)
         return
     end
-    if keyCaptureWanted then
+    if gameTakesKeys() then
         applyKeyboardCapture(true, false)
     elseif clearPopupKeyActive then
         applyKeyboardCapture(true, true)
+    elseif keyCaptureWanted then
+        applyKeyboardCapture(false, false, true)
     else
         applyKeyboardCapture(false, true)
     end
@@ -1362,6 +1371,73 @@ end
 
 function MiniGames.GetKeyboardCaptureWanted()
     return keyCaptureWanted
+end
+
+-- The window takes keys before the game does, so the fishing key must be handed on or a fish cannot be hooked.
+-- SPACE is never a mini-game key: it always goes to the game.
+-- Also passed: the one-button fishing key, and an interact key while the player is channeling (line in the water).
+-- A key the running game cannot do without (a lane of the song being played) stays with the mini-game.
+local passedKeys = {}
+
+local function boundAction(key)
+    local getAction = rawget(_G, "GetBindingAction")
+    if type(getAction) ~= "function" then return nil end
+    local chordOf = rawget(_G, "CreateKeyChordStringUsingMetaKeyState")
+    if type(chordOf) == "function" then
+        local ok, chord = pcall(chordOf, key)
+        if ok and type(chord) == "string" and chord ~= key then
+            local okAction, action = pcall(getAction, chord, true)
+            if okAction and type(action) == "string" and action ~= "" then return action end
+        end
+    end
+    local ok, action = pcall(getAction, key, true)
+    return ok and type(action) == "string" and action or nil
+end
+
+-- Keys no mini-game may use, with the reason: SPACE, the player's interact keys, the one-button fishing key.
+-- Read each time, so a changed key binding counts at once.
+function MiniGames.ReservedKeys()
+    local out = {}
+    local settings = type(ns) == "table" and ns.settings
+    if type(settings) == "table" and settings.oneButton and type(settings.key) == "string" then
+        out[settings.key:upper()] = "fishing"
+    end
+    local bindingKeys = rawget(_G, "GetBindingKey")
+    if type(bindingKeys) == "function" then
+        for _, action in ipairs({ "INTERACTTARGET", "INTERACTMOUSEOVER" }) do
+            local found = { pcall(bindingKeys, action) }
+            for i = 2, #found do
+                if found[1] and type(found[i]) == "string" then out[found[i]:upper()] = "interact" end
+            end
+        end
+    end
+    out.SPACE = "space"
+    return out
+end
+
+local function isChanneling()
+    local channelInfo = rawget(_G, "UnitChannelInfo")
+    if type(channelInfo) ~= "function" then return false end
+    local ok, name = pcall(channelInfo, "player")
+    if not ok then return false end
+    return isSecret(name) or name ~= nil
+end
+
+local function isGameKey(key, game)
+    if type(key) ~= "string" then return false end
+    if key == "SPACE" then return true end
+    local action = boundAction(key)
+    if not action then return false end
+    local fishing = action:find("^CLICK BayzUI_FishingCastButton") ~= nil
+    if not fishing and (action == "INTERACTTARGET" or action == "INTERACTMOUSEOVER") then
+        fishing = isChanneling()
+    end
+    if not fishing then return false end
+    if game and type(game.OwnsKey) == "function" then
+        local ok, owns = pcall(game.OwnsKey, key)
+        if ok and owns then return false end
+    end
+    return true
 end
 
 local function flashHeaderPause()
@@ -2372,18 +2448,87 @@ local function loadAll()
     end
 end
 
+-- The games run in one addon at a time, and which one can change (an addon is installed, removed or updated). So the
+-- records are kept the same in the saved data of every addon that ships the games, with a copy of the rankings.
+local RECORD_DBS = { "BayzUI_FishingDB", "BayzUI_FlightMapDB" }
+
+local function mergeBest(into, from, field, lowerWins)
+    if type(from[field]) ~= "table" then return end
+    if type(into[field]) ~= "table" then into[field] = {} end
+    local best = into[field]
+    for key, value in pairs(from[field]) do
+        if type(value) == "number" then
+            local cur = best[key]
+            if type(cur) ~= "number" or (lowerWins and value < cur) or (not lowerWins and value > cur) then
+                best[key] = value
+            end
+        end
+    end
+end
+
+local function mergeRecords(into, from)
+    mergeBest(into, from, "best", true)
+    mergeBest(into, from, "bubbleBest", false)
+    local theirs = type(from.rhythm) == "table" and from.rhythm.records
+    local rhythm = MiniGames.games.rhythm
+    if type(theirs) == "table" and rhythm and rhythm.MergeRecords then
+        if type(into.rhythm) ~= "table" then into.rhythm = {} end
+        if type(into.rhythm.records) ~= "table" then into.rhythm.records = {} end
+        rhythm.MergeRecords(into.rhythm.records, theirs)
+    end
+end
+
+local function eachOtherStore(fn)
+    local g = store()
+    if not g then return end
+    for _, name in ipairs(RECORD_DBS) do
+        local db = rawget(_G, name)
+        if type(db) == "table" and db.games ~= g then
+            if type(db.games) ~= "table" then db.games = {} end
+            pcall(fn, g, db.games)
+        end
+    end
+end
+
+-- At login, when all saved data is there.
+local function gatherRecords()
+    local g, R = store(), MiniGames.Rankings
+    if not g then return end
+    for key, value in pairs(g.best) do
+        if type(value) ~= "number" then g.best[key] = nil end
+    end
+    if R and R.Restore then pcall(R.Restore, g.rankings) end
+    eachOtherStore(function(mine, other)
+        mergeRecords(mine, other)
+        if R and R.Restore then R.Restore(other.rankings) end
+    end)
+end
+
+local function spreadRecords()
+    local g, R = store(), MiniGames.Rankings
+    if not g then return end
+    local ok, copy = false, nil
+    if R and R.Snapshot then ok, copy = pcall(R.Snapshot) end
+    if ok and copy then g.rankings = copy end
+    eachOtherStore(function(mine, other)
+        mergeRecords(other, mine)
+        if ok and copy then other.rankings = copy end
+    end)
+end
+
 local saver = CreateFrame("Frame")
-for _, event in ipairs({ "PLAYER_LOGOUT", "ADDON_LOADED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+for _, event in ipairs({ "PLAYER_LOGOUT", "PLAYER_LOGIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
     pcall(saver.RegisterEvent, saver, event)
 end
-saver:SetScript("OnEvent", function(_, event, arg1)
+saver:SetScript("OnEvent", function(_, event)
     if MiniGames.retired then return end
     if event == "PLAYER_LOGOUT" then
         if win then saveAll() end
-    elseif event == "ADDON_LOADED" then
-        if arg1 == ADDON_NAME then
-            ensureRankingsBound()
-        end
+        spreadRecords()
+    elseif event == "PLAYER_LOGIN" then
+        -- not earlier: the shared rankings load with a later addon, and until then every record looks missing
+        gatherRecords()
+        ensureRankingsBound()
     elseif event == "PLAYER_REGEN_DISABLED" then
         combatSuspended = true
         MiniGames.PauseForEvent("combat")
@@ -3316,6 +3461,15 @@ local function build()
             return
         end
         local game = state.game and MiniGames.games[state.game]
+        if isGameKey(key, game) then
+            passedKeys[key] = true
+            if game and type(game.OnPassedKey) == "function" then pcall(game.OnPassedKey, key) end
+            if win.SetPropagateKeyboardInput then
+                pcall(win.SetPropagateKeyboardInput, win, true)
+            end
+            return
+        end
+        passedKeys[key] = nil
         if game and type(game.OnKeyDown) == "function" then
             local ok, handled = pcall(game.OnKeyDown, key)
             if ok and handled then
@@ -3334,11 +3488,18 @@ local function build()
             inEscapeConsume = false
             return
         end
-        if not keyCaptureWanted and win.SetPropagateKeyboardInput and not inCombat() then
-            pcall(win.SetPropagateKeyboardInput, win, true)
+        if win.SetPropagateKeyboardInput and not inCombat() then
+            pcall(win.SetPropagateKeyboardInput, win, not gameTakesKeys())
         end
     end)
     pcall(win.SetScript, win, "OnKeyUp", function(_, key)
+        if key ~= nil and passedKeys[key] then
+            passedKeys[key] = nil
+            if win.SetPropagateKeyboardInput and not inCombat() then
+                pcall(win.SetPropagateKeyboardInput, win, true)
+            end
+            return
+        end
         local game = state.game and MiniGames.games[state.game]
         if game and type(game.OnKeyUp) == "function" then
             pcall(game.OnKeyUp, key)

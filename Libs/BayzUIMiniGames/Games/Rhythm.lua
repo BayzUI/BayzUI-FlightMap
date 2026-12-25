@@ -6,7 +6,7 @@ local type, pairs, ipairs, tonumber, tostring, pcall, rawget, select =
     type, pairs, ipairs, tonumber, tostring, pcall, rawget, select
 local floor, max, min, sin, cos, pi, random =
     math.floor, math.max, math.min, math.sin, math.cos, math.pi, math.random
-local format, concat = string.format, table.concat
+local format, concat, tremove = string.format, table.concat, table.remove
 
 local Game = {
     key = "rhythm",
@@ -53,13 +53,13 @@ local CFG = {
 local KEY_PRESETS = {
     twohand = {
         ["4K"] = { [1] = "D", [2] = "F", [3] = "J", [4] = "K" },
-        ["5K"] = { [0] = "LSHIFT", [1] = "S", [2] = "D", [3] = "F", [4] = "J", [5] = "K", [6] = "SPACE" },
-        ["7K"] = { [0] = "LSHIFT", [1] = "S", [2] = "D", [3] = "F", [4] = "J", [5] = "K", [7] = "L", [6] = "SPACE" },
+        ["5K"] = { [0] = "LSHIFT", [1] = "S", [2] = "D", [3] = "F", [4] = "J", [5] = "K", [6] = { "N", "V" } },
+        ["7K"] = { [0] = "LSHIFT", [1] = "S", [2] = "D", [3] = "F", [4] = "J", [5] = "K", [7] = "L", [6] = { "N", "V" } },
     },
     arcade = {
         ["4K"] = { [1] = "Z", [2] = "X", [3] = "C", [4] = "V" },
-        ["5K"] = { [0] = "LSHIFT", [1] = "Z", [2] = "S", [3] = "X", [4] = "D", [5] = "C", [6] = "SPACE" },
-        ["7K"] = { [0] = "LSHIFT", [1] = "Z", [2] = "S", [3] = "X", [4] = "D", [5] = "C", [7] = "V", [6] = "SPACE" },
+        ["5K"] = { [0] = "LSHIFT", [1] = "Z", [2] = "S", [3] = "X", [4] = "D", [5] = "C", [6] = "N" },
+        ["7K"] = { [0] = "LSHIFT", [1] = "Z", [2] = "S", [3] = "X", [4] = "D", [5] = "C", [7] = "V", [6] = "N" },
     },
 }
 
@@ -72,7 +72,7 @@ local PAD_BINDS = {
 local SHORT_KEY_NAMES = {
     LSHIFT = "L-SHF", RSHIFT = "R-SHF", SHIFT = "SHF",
     LCTRL = "L-CTL", RCTRL = "R-CTL", LALT = "L-ALT", RALT = "R-ALT",
-    SPACE = "SPACE", TAB = "TAB", CAPSLOCK = "CAPS",
+    TAB = "TAB", CAPSLOCK = "CAPS",
     BACKSPACE = "BKSP", ENTER = "ENT",
     SEMICOLON = ";", QUOTE = "'", COMMA = ",", PERIOD = ".", SLASH = "/",
     LBRACKET = "[", RBRACKET = "]", MINUS = "-", EQUALS = "=",
@@ -134,6 +134,9 @@ local RHYTHM_DEFAULTS = {
 
 local LOCALES = {
     koKR = {
+        KEYBIND_NO_SPACE = "%s: 와우에서 쓰는 키라 고를 수 없습니다",
+        KEYBIND_NO_INTERACT = "%s: 와우 상호작용 키라 고를 수 없습니다",
+        KEYBIND_NO_FISHING = "%s: 낚시 원버튼 키라 고를 수 없습니다",
         SONG_SELECT      = "곡 선택",
         SONG_COUNT_FMT   = "%d곡",
         START_STAGE      = "스테이지 시작",
@@ -143,8 +146,8 @@ local LOCALES = {
         RESUME_HINT      = "전투가 시작되어 안전하게 중단되었습니다.",
         COMBAT_BLOCKED   = "전투 중에는 리듬 게임을 시작할 수 없습니다.",
         KEYBIND_TITLE    = "키 배치",
-        KEYBIND_HINT     = "키 클릭 변경 · ESC 취소",
-        KEYBIND_PRESS    = "키를 누르세요... ESC 취소",
+        KEYBIND_HINT     = "키 클릭 변경 · 줄마다 2개까지",
+        KEYBIND_PRESS    = "키 추가 (2개까지) · 있는 키는 빼기 · ESC 완료",
         NO_RECORD        = "기록 없음",
         BEST_SCORE       = "최고 점수",
         BEST_ACC         = "정확도",
@@ -201,6 +204,9 @@ local LOCALES = {
         TIMING_BALANCE   = "판정 밸런스",
     },
     enUS = {
+        KEYBIND_NO_SPACE = "%s is kept for the game",
+        KEYBIND_NO_INTERACT = "%s is your interact key, pick another",
+        KEYBIND_NO_FISHING = "%s is your fishing key, pick another",
         SONG_SELECT      = "Song Select",
         SONG_COUNT_FMT   = "%d",
         START_STAGE      = "START STAGE",
@@ -210,8 +216,8 @@ local LOCALES = {
         RESUME_HINT      = "Stage stopped safely because combat started.",
         COMBAT_BLOCKED   = "Cannot start a rhythm stage while in combat.",
         KEYBIND_TITLE    = "Key Layout",
-        KEYBIND_HINT     = "Click key to rebind · ESC cancels",
-        KEYBIND_PRESS    = "Press a key... ESC cancels",
+        KEYBIND_HINT     = "Click to change · up to 2 keys each",
+        KEYBIND_PRESS    = "Press to add (up to 2) or remove a key · ESC: done",
         NO_RECORD        = "No Record",
         BEST_SCORE       = "Best Score",
         BEST_ACC         = "Accuracy",
@@ -268,36 +274,66 @@ local LOCALES = {
         TIMING_BALANCE   = "TIMING",
     },
     deDE = {
+        KEYBIND_NO_SPACE = "%s bleibt für das Spiel frei",
+        KEYBIND_NO_INTERACT = "%s ist deine Interaktionstaste",
+        KEYBIND_NO_FISHING = "%s ist deine Angeltaste",
+        KEYBIND_TITLE = "Tasten", KEYBIND_HINT = "Klicken zum Ändern · je bis zu 2 Tasten",
+        KEYBIND_PRESS = "Taste hinzufügen (max. 2) oder entfernen · ESC: fertig",
         SONG_SELECT = "Songauswahl", START_STAGE = "STARTEN", RETRY = "NOCHMAL",
         BACK_TO_SONGS = "SONGLISTE", STOP_STAGE = "Stopp", NO_RECORD = "Kein Rekord",
         BEST_SCORE = "Bestpunktzahl", SCORE = "PUNKTE", ACCURACY = "GENAU",
         SERVER_RANK = "Rang", UNRANKED = "Ohne Rang",
     },
     frFR = {
+        KEYBIND_NO_SPACE = "%s est réservée au jeu",
+        KEYBIND_NO_INTERACT = "%s est votre touche d'interaction",
+        KEYBIND_NO_FISHING = "%s est votre touche de pêche",
+        KEYBIND_TITLE = "Touches", KEYBIND_HINT = "Cliquer pour changer · 2 touches max.",
+        KEYBIND_PRESS = "Ajouter (2 max.) ou retirer une touche · Échap : fini",
         SONG_SELECT = "Morceaux", START_STAGE = "DÉMARRER", RETRY = "REJOUER",
         BACK_TO_SONGS = "MORCEAUX", STOP_STAGE = "Arrêter", NO_RECORD = "Aucun record",
         BEST_SCORE = "Meilleur score", SCORE = "SCORE", ACCURACY = "PRÉC.",
         SERVER_RANK = "Rang", UNRANKED = "Non classé",
     },
     esES = {
+        KEYBIND_NO_SPACE = "%s queda reservada para el juego",
+        KEYBIND_NO_INTERACT = "%s es tu tecla de interacción",
+        KEYBIND_NO_FISHING = "%s es tu tecla de pesca",
+        KEYBIND_TITLE = "Teclas", KEYBIND_HINT = "Clic para cambiar · hasta 2 teclas",
+        KEYBIND_PRESS = "Añade (máx. 2) o quita una tecla · ESC: listo",
         SONG_SELECT = "Canciones", START_STAGE = "EMPEZAR", RETRY = "REINTENTAR",
         BACK_TO_SONGS = "CANCIONES", STOP_STAGE = "Parar", NO_RECORD = "Sin récord",
         BEST_SCORE = "Mejor puntuación", SCORE = "PUNTOS", ACCURACY = "PREC.",
         SERVER_RANK = "Rango", UNRANKED = "Sin rango",
     },
     ruRU = {
+        KEYBIND_NO_SPACE = "%s занята игрой",
+        KEYBIND_NO_INTERACT = "%s — клавиша взаимодействия",
+        KEYBIND_NO_FISHING = "%s — клавиша рыбалки",
+        KEYBIND_TITLE = "Клавиши", KEYBIND_HINT = "Клик — изменить · до 2 клавиш",
+        KEYBIND_PRESS = "Добавить (до 2) или убрать клавишу · ESC: готово",
         SONG_SELECT = "Выбор трека", START_STAGE = "СТАРТ", RETRY = "ЕЩЁ РАЗ",
         BACK_TO_SONGS = "К ТРЕКАМ", STOP_STAGE = "Стоп", NO_RECORD = "Нет рекорда",
         BEST_SCORE = "Рекорд", SCORE = "СЧЁТ", ACCURACY = "ТОЧН.",
         SERVER_RANK = "Ранг", UNRANKED = "Без ранга",
     },
     zhCN = {
+        KEYBIND_NO_SPACE = "%s 保留给游戏使用",
+        KEYBIND_NO_INTERACT = "%s 是互动键，不能选择",
+        KEYBIND_NO_FISHING = "%s 是钓鱼键，不能选择",
+        KEYBIND_TITLE = "按键", KEYBIND_HINT = "点击修改 · 每轨最多2个键",
+        KEYBIND_PRESS = "按键添加（最多2个）或移除 · ESC 完成",
         SONG_SELECT = "选择曲目", SONG_COUNT_FMT = "%d首", START_STAGE = "开始演奏", RETRY = "重新挑战",
         BACK_TO_SONGS = "返回曲目", STOP_STAGE = "停止", NO_RECORD = "暂无记录",
         BEST_SCORE = "最高分", SCORE = "得分", ACCURACY = "精准度",
         SERVER_RANK = "服务器排名", UNRANKED = "暂无排名",
     },
     zhTW = {
+        KEYBIND_NO_SPACE = "%s 保留給遊戲使用",
+        KEYBIND_NO_INTERACT = "%s 是互動鍵，不能選擇",
+        KEYBIND_NO_FISHING = "%s 是釣魚鍵，不能選擇",
+        KEYBIND_TITLE = "按鍵", KEYBIND_HINT = "點擊修改 · 每軌最多2個鍵",
+        KEYBIND_PRESS = "按鍵新增（最多2個）或移除 · ESC 完成",
         SONG_SELECT = "選擇曲目", SONG_COUNT_FMT = "%d首", START_STAGE = "開始演奏", RETRY = "重新挑戰",
         BACK_TO_SONGS = "返回曲目", STOP_STAGE = "停止", NO_RECORD = "暫無紀錄",
         BEST_SCORE = "最高分", SCORE = "分數", ACCURACY = "精準度",
@@ -315,6 +351,7 @@ local previewGen = 0
 local previewSongId = nil
 local activeView = "lobby" -- "lobby" | "stage" | "result"
 local rebindLane = nil
+local rebindRefusal = nil
 local lastResult = nil
 local lastResultNewBest = false
 local lastClickSongId = nil
@@ -470,6 +507,68 @@ function H.normalizeDiff(diff)
     return "normal"
 end
 
+-- A lane holds one key (text) or a list of keys. Keys kept for the game (SPACE, interact, fishing) are skipped when the
+-- keys are read, not deleted: a lane left without a key plays on a nearby free one until its own key is free again.
+local MAX_LANE_KEYS = 2
+local NEAR_KEYS = { S = "A", D = "E", F = "G", J = "H", K = "I", L = "O", N = "B", V = "C", LSHIFT = "A" }
+local SPARE_KEYS = { "N", "B", "M", "H", "G", "V", "C", "Y", "U", "R", "T", "E" }
+
+local function keyList(value)
+    if type(value) == "string" then value = { value } end
+    local out = {}
+    if type(value) ~= "table" then return out end
+    for i = 1, MAX_LANE_KEYS do
+        local key = value[i]
+        if type(key) == "string" and key ~= "" and key ~= out[1] then out[#out + 1] = key end
+    end
+    return out
+end
+
+function H.reservedKeys()
+    if type(MG.ReservedKeys) == "function" then
+        local ok, keys = pcall(MG.ReservedKeys)
+        if ok and type(keys) == "table" then return keys end
+    end
+    return { SPACE = "space" }
+end
+
+-- lane -> list of the keys that play it now
+function H.laneLayout(mode)
+    local st = H.getState()
+    local preset = KEY_PRESETS[st.keyPreset] or KEY_PRESETS.twohand
+    local defaults = preset[mode] or preset["5K"]
+    local custom = type(st.customKeys[mode]) == "table" and st.customKeys[mode] or {}
+    local lanes, reserved = H.getModeLanes(mode), H.reservedKeys()
+    local used, out = {}, {}
+    local function fill(lane, wanted)
+        local kept = out[lane] or {}
+        out[lane] = kept
+        for _, key in ipairs(wanted) do
+            if #kept < MAX_LANE_KEYS and not used[key] and not reserved[key] then
+                kept[#kept + 1] = key
+                used[key] = true
+            end
+        end
+    end
+    for i = 1, #lanes do fill(lanes[i], keyList(custom[lanes[i]])) end
+    for i = 1, #lanes do
+        if #out[lanes[i]] == 0 then fill(lanes[i], keyList(defaults[lanes[i]])) end
+    end
+    for i = 1, #lanes do
+        local lane = lanes[i]
+        if #out[lane] == 0 then
+            local own = keyList(custom[lane])[1]
+            if not own or own == "SPACE" then own = keyList(defaults[lane])[1] end
+            fill(lane, { NEAR_KEYS[own or ""] })
+            for k = 1, #SPARE_KEYS do
+                if #out[lane] > 0 then break end
+                fill(lane, { SPARE_KEYS[k] })
+            end
+        end
+    end
+    return out
+end
+
 function H.getState()
     local storeTbl = (type(MG.Store) == "function") and MG.Store() or nil
     local st
@@ -614,31 +713,54 @@ function H.shortKeyLabel(key)
     return u
 end
 
-function H.getLaneKey(mode, lane)
-    local st = H.getState()
-    local custom = st.customKeys and st.customKeys[mode]
-    if type(custom) == "table" and type(custom[lane]) == "string" and custom[lane] ~= "" then
-        return custom[lane]
-    end
-    local preset = KEY_PRESETS[st.keyPreset] or KEY_PRESETS.twohand
-    local tbl = preset[mode] or preset["5K"]
-    return tbl and tbl[lane] or ""
+function H.getLaneKeys(mode, lane)
+    return H.laneLayout(mode)[lane] or {}
+end
+Game.GetLaneKeys = H.getLaneKeys
+
+function H.laneKeyLabel(mode, lane, sep)
+    local keys = H.getLaneKeys(mode, lane)
+    for i = 1, #keys do keys[i] = H.shortKeyLabel(keys[i]) end
+    return #keys > 0 and concat(keys, sep or " ") or "-", #keys
 end
 
-function H.setLaneKey(mode, lane, key)
+-- One key press while a lane is being changed. A new key is added (the older one makes room when there are two), a key
+-- the lane already has is taken off unless it is the only one. A key of another lane moves here; a lane that would
+-- be left without a key gets this lane's older key instead.
+function H.toggleLaneKey(mode, lane, key)
     if type(key) ~= "string" or key == "" then return false end
     local upper = key:upper()
-    if upper == "ESCAPE" then return false end
+    if upper == "ESCAPE" or H.reservedKeys()[upper] then return false end
     local st = H.getState()
-    st.customKeys[mode] = st.customKeys[mode] or {}
+    if type(st.customKeys[mode]) ~= "table" then st.customKeys[mode] = {} end
+    local custom = st.customKeys[mode]
+    local mine = H.getLaneKeys(mode, lane)
+    for i = 1, #mine do
+        if mine[i] == upper then
+            if #mine == 1 then return false end
+            tremove(mine, i)
+            custom[lane] = mine
+            return true
+        end
+    end
+
+    local dropped = #mine >= MAX_LANE_KEYS and tremove(mine, 1) or nil
     local lanes = H.getModeLanes(mode)
     for i = 1, #lanes do
         local other = lanes[i]
-        if other ~= lane and H.getLaneKey(mode, other) == upper then
-            st.customKeys[mode][other] = H.getLaneKey(mode, lane)
+        if other ~= lane then
+            local theirs = H.getLaneKeys(mode, other)
+            for k = #theirs, 1, -1 do
+                if theirs[k] == upper then
+                    tremove(theirs, k)
+                    if #theirs == 0 then theirs[1] = dropped or tremove(mine, 1) end
+                    custom[other] = theirs
+                end
+            end
         end
     end
-    st.customKeys[mode][lane] = upper
+    mine[#mine + 1] = upper
+    custom[lane] = mine
     return true
 end
 
@@ -646,11 +768,7 @@ function H.buildKeyToLaneMap(mode)
     local map = {}
     local lanes = H.getModeLanes(mode)
     for i = 1, #lanes do
-        local lane = lanes[i]
-        local k = H.getLaneKey(mode, lane)
-        if k and k ~= "" then
-            map[k:upper()] = lane
-        end
+        for _, key in ipairs(H.getLaneKeys(mode, lanes[i])) do map[key:upper()] = lanes[i] end
     end
     return map
 end
@@ -697,6 +815,13 @@ function H.mergeRecordEntry(dst, src)
     if src.fullCombo then dst.fullCombo = true end
     if src.allKool then dst.allKool = true end
     return dst
+end
+
+-- Adds the records of another saved copy; the better one of each song stays.
+function Game.MergeRecords(into, from)
+    for key, rec in pairs(from) do
+        if type(rec) == "table" then into[key] = H.mergeRecordEntry(into[key], rec) end
+    end
 end
 
 function Game.SyncWithStandalone()
@@ -1349,19 +1474,20 @@ function H.updateStageKeyLabels()
     pf.keyToLane = H.buildKeyToLaneMap(mode)
     for laneId, cap in pairs(pf.laneCaps) do
         if cap and cap.text then
-            local lbl = H.shortKeyLabel(H.getLaneKey(mode, laneId))
+            local lbl, count = H.laneKeyLabel(mode, laneId, laneId == 6 and " " or "\n")
             if laneId == 6 then
                 cap.text:SetText("[" .. lbl .. "] " .. H.L("KEY_PEDAL"))
                 H.fitText(cap.text, max(100, (cap:GetWidth() or 160) - 8), 11, 10, true)
             else
                 cap.text:SetText(lbl)
-                H.fitText(cap.text, max(20, (cap:GetWidth() or 28) - 2), 12, 9, true)
+                H.fitText(cap.text, max(20, (cap:GetWidth() or 28) - 2), count > 1 and 11 or 12, 8, true)
+                if cap.labelBg then cap.labelBg:SetHeight(count > 1 and 28 or 16) end
             end
         end
     end
     if pf.scratchCapKeyFS then
-        pf.scratchCapKeyFS:SetText("[" .. H.shortKeyLabel(H.getLaneKey(mode, 0)) .. "]")
-        H.fitText(pf.scratchCapKeyFS, 74, 12, 10, true)
+        pf.scratchCapKeyFS:SetText("[" .. H.laneKeyLabel(mode, 0) .. "]")
+        H.fitText(pf.scratchCapKeyFS, 74, 12, 8, true)
     end
 end
 
@@ -1698,6 +1824,15 @@ function H.handleEngineEvent(ev)
     elseif kind == "stageFail" then
         H.finishStage(false)
     end
+end
+
+-- With two keys on a lane, letting one go must not end a long note the other one still holds
+function H.isLaneHeld(lane)
+    local padMap = PAD_BINDS[pf.mode]
+    for key, down in pairs(pf.heldKeys) do
+        if down and (H.resolveKeyLane(key) == lane or (padMap and padMap[key] == lane)) then return true end
+    end
+    return false
 end
 
 function H.triggerManualLane(lane, isDown)
@@ -2793,20 +2928,36 @@ end
 -- ===========================================================================
 -- VIEW A: LOBBY REFRESH & INTERACTIVE KEY LAYOUT BAR
 -- ===========================================================================
+local REFUSAL_TEXT = { space = "KEYBIND_NO_SPACE", interact = "KEYBIND_NO_INTERACT", fishing = "KEYBIND_NO_FISHING" }
+
+-- While a lane is being changed: true, with the reason on the key strip, when the key is kept for the game
+function H.refuseReservedKey(upper)
+    local reason = H.reservedKeys()[upper]
+    rebindRefusal = reason and H.L(REFUSAL_TEXT[reason] or "KEYBIND_NO_SPACE", H.shortKeyLabel(upper)) or nil
+    if reason then H.refreshKeyLayoutBar() end
+    return reason ~= nil
+end
+
 H.refreshKeyLayoutBar = function()
     if not ui.keyStrip then return end
+    if rebindLane == nil then rebindRefusal = nil end
     local st = H.getState()
     local mode = st.mode
     local lanes = H.getModeLanes(mode)
 
     ui.keyStripTitle:SetText(H.L("KEYBIND_TITLE") .. " (" .. mode .. ")")
     if rebindLane ~= nil then
-        ui.keyStripHint:SetText(H.L("KEYBIND_PRESS"))
-        ui.keyStripHint:SetTextColor(1.0, 0.84, 0.26)
+        ui.keyStripHint:SetText(rebindRefusal or H.L("KEYBIND_PRESS"))
+        if rebindRefusal then
+            ui.keyStripHint:SetTextColor(1.0, 0.46, 0.38)
+        else
+            ui.keyStripHint:SetTextColor(1.0, 0.84, 0.26)
+        end
     else
         ui.keyStripHint:SetText(H.L("KEYBIND_HINT"))
         ui.keyStripHint:SetTextColor(0.62, 0.74, 0.84)
     end
+    H.fitText(ui.keyStripHint, 330, 11, 9, true)
 
     for _, btn in pairs(ui.keyButtons) do btn:Hide() end
 
@@ -2857,6 +3008,7 @@ H.refreshKeyLayoutBar = function()
                     H.setCapture(false)
                 else
                     rebindLane = captured
+                    rebindRefusal = nil
                     H.playSfx("select")
                     if not H.isCombat() then H.setCapture(true) end
                 end
@@ -2879,7 +3031,7 @@ H.refreshKeyLayoutBar = function()
         end
 
         local roleText, rimCol = H.getKeyCapRole(mode, lane)
-        local keyStr = H.shortKeyLabel(H.getLaneKey(mode, lane))
+        local keyStr = H.laneKeyLabel(mode, lane)
         local w = (lane == 6 and hasPedal) and pedalW or baseW
         btn:ClearAllPoints()
         btn:SetPoint("BOTTOMLEFT", ui.keyStrip, "BOTTOMLEFT", curX, 4)
@@ -2891,15 +3043,15 @@ H.refreshKeyLayoutBar = function()
             btn.rim:SetColorTexture(1.0, 0.84, 0.24, 1)
             btn.capTex:SetVertexColor(1.0, 0.86, 0.36, 1)
             btn.labelBg:SetColorTexture(0.18, 0.12, 0.02, 0.72)
-            btn.keyFS:SetText("...")
-            H.setFontSize(btn.keyFS, 13, true)
+            btn.keyFS:SetText(keyStr)
+            H.fitText(btn.keyFS, max(26, w - 4), 13, 8, true)
             btn.keyFS:SetTextColor(1.0, 0.94, 0.44)
         else
             btn.rim:SetColorTexture(rimCol[1], rimCol[2], rimCol[3], 0.85)
             btn.capTex:SetVertexColor(0.84, 0.84, 0.84, 1)
             btn.labelBg:SetColorTexture(0.03, 0.05, 0.09, 0.56)
             btn.keyFS:SetText(keyStr)
-            H.fitText(btn.keyFS, max(26, w - 4), 13, 10, true)
+            H.fitText(btn.keyFS, max(26, w - 4), 13, 8, true)
             btn.keyFS:SetTextColor(1, 1, 1)
         end
         btn.roleFS:SetText(roleText)
@@ -5262,7 +5414,7 @@ function Game.OnKeyDown(a, b)
     end
 
     if activeView == "result" then
-        if upper == "ENTER" or upper == "SPACE" then
+        if upper == "ENTER" then
             if type(MG.HideClearPopup) == "function" then pcall(MG.HideClearPopup) end
             H.startSelectedStage()
             return true
@@ -5288,13 +5440,13 @@ function Game.OnKeyDown(a, b)
             H.refreshKeyLayoutBar()
             return true
         end
+        if H.refuseReservedKey(upper) then return true end
         if upper ~= "UNKNOWN" and upper ~= "PRINTSCREEN" then
             local st = H.getState()
-            if H.setLaneKey(st.mode, rebindLane, upper) then
+            -- stays open for the next key; ESC or a click on the key ends it
+            if H.toggleLaneKey(st.mode, rebindLane, upper) then
                 H.playSfx("select")
             end
-            rebindLane = nil
-            H.setCapture(false)
             H.refreshKeyLayoutBar()
             H.updateStageKeyLabels()
         end
@@ -5325,11 +5477,24 @@ function Game.OnKeyDown(a, b)
         H.adjustSpeed(-0.25)
         H.playSfx("select")
         return true
-    elseif upper == "ENTER" or upper == "SPACE" then
+    elseif upper == "ENTER" then
         H.startSelectedStage()
         return true
     end
     return false
+end
+
+-- A key that went to the game instead: say why it cannot be chosen
+function Game.OnPassedKey(key)
+    if rebindLane ~= nil and type(key) == "string" then H.refuseReservedKey(key:upper()) end
+end
+
+-- Keys the song being played (or a key being chosen) needs, even when the same key is the fishing key
+function Game.OwnsKey(key)
+    if rebindLane ~= nil then return type(key) == "string" and not H.reservedKeys()[key:upper()] end
+    if activeView ~= "stage" or not pf.active or type(key) ~= "string" then return false end
+    if pf.stageOpts and pf.stageOpts.autoPlay then return false end
+    return H.resolveKeyLane(key:upper()) ~= nil
 end
 
 function Game.OnKeyUp(a, b)
@@ -5342,7 +5507,7 @@ function Game.OnKeyUp(a, b)
     end
     local lane = H.resolveKeyLane(upper)
     if lane == nil then return false end
-    H.triggerManualLane(lane, false)
+    if not H.isLaneHeld(lane) then H.triggerManualLane(lane, false) end
     return true
 end
 
@@ -5428,7 +5593,7 @@ function Game.OnGamePadUp(a, b)
     local padMap = PAD_BINDS[pf.mode]
     local lane = padMap and padMap[upper]
     if lane == nil then return false end
-    H.triggerManualLane(lane, false)
+    if not H.isLaneHeld(lane) then H.triggerManualLane(lane, false) end
     return true
 end
 
@@ -5455,12 +5620,15 @@ function Game.Build(area)
         combatWatcher = CreateFrame("Frame")
         Game.combatWatcher = combatWatcher
         pcall(combatWatcher.RegisterEvent, combatWatcher, "PLAYER_REGEN_DISABLED")
+        pcall(combatWatcher.RegisterEvent, combatWatcher, "UPDATE_BINDINGS")
         combatWatcher:SetScript("OnEvent", function(_, event)
             if MG.retired then return end
             if event == "PLAYER_REGEN_DISABLED" then
                 if pf.active or rebindLane ~= nil then
                     Game.OnCombatStart()
                 end
+            elseif event == "UPDATE_BINDINGS" and activeView == "lobby" and Game.area and Game.area:IsVisible() then
+                H.refreshKeyLayoutBar()
             end
         end)
     end

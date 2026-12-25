@@ -108,9 +108,9 @@ local LOCALES = {
         COMBO_FMT      = "x%d COMBO!",
         COMBO_READY    = "COMBO x0",
         NEXT           = "NEXT",
-        SWAP_BTN       = "교체 (S)",
+        SWAP_BTN       = "교체",
         CEILING        = "천장 하강",
-        CTRL_TIP       = "좌클릭/Space 발사\n우클릭/S 교체",
+        CTRL_TIP       = "좌클릭 발사\n우클릭 교체",
         STAGE_CLEAR    = "STAGE %d CLEAR!",
         ALL_CLEAR      = "ALL CLEAR!",
         GAME_OVER      = "GAME OVER",
@@ -123,7 +123,7 @@ local LOCALES = {
         NEXT_STAGE     = "다음 스테이지",
         RETRY          = "다시 도전",
         PLAY_AGAIN     = "처음부터 다시",
-        OVERLAY_HINT   = "Enter 키 또는 버튼으로 계속",
+        OVERLAY_HINT   = "버튼을 눌러 계속",
         DROP_FMT       = "DROP +%s!",
         DROP_CNT_FMT   = "DROP x%d!",
         GIMMICK_BASIC  = "같은 색 3개 이상을 연결해 터뜨리세요.",
@@ -143,9 +143,9 @@ local LOCALES = {
         COMBO_FMT      = "x%d COMBO!",
         COMBO_READY    = "COMBO x0",
         NEXT           = "NEXT",
-        SWAP_BTN       = "Swap (S)",
+        SWAP_BTN       = "Swap",
         CEILING        = "Ceiling",
-        CTRL_TIP       = "LMB/Space Shoot\nRMB/S Swap",
+        CTRL_TIP       = "LMB Shoot\nRMB Swap",
         STAGE_CLEAR    = "STAGE %d CLEAR!",
         ALL_CLEAR      = "ALL CLEAR!",
         GAME_OVER      = "GAME OVER",
@@ -158,7 +158,7 @@ local LOCALES = {
         NEXT_STAGE     = "Next Stage",
         RETRY          = "Try Again",
         PLAY_AGAIN     = "Play Again",
-        OVERLAY_HINT   = "Press Enter or click to continue",
+        OVERLAY_HINT   = "Click to continue",
         DROP_FMT       = "DROP +%s!",
         DROP_CNT_FMT   = "DROP x%d!",
         GIMMICK_BASIC  = "Match 3+ bubbles of the same color to pop.",
@@ -167,42 +167,42 @@ local LOCALES = {
     deDE = {
         TITLE = "Bubble Shooter", MODE_STAGE = "Stufen", MODE_ENDLESS = "Endlos",
         BEST_SHORT = "BEST %s", BEST_FMT = "Rekord: %s", NO_BEST = "Noch kein Rekord",
-        SWAP_BTN = "Tausch (S)", CEILING = "Decke", CTRL_TIP = "LMB/Space Schuss\nRMB/S Tausch",
+        SWAP_BTN = "Tausch", CEILING = "Decke", CTRL_TIP = "LMB Schuss\nRMB Tausch",
         STAGE_BONUS = "Stufenbonus", MAX_COMBO = "Max Kombo", SERVER_RANK = "Rang",
         UNRANKED = "Ohne Rang", NEXT_STAGE = "Nächste Stufe", RETRY = "Nochmal", PLAY_AGAIN = "Neu starten",
     },
     frFR = {
         TITLE = "Bubble Shooter", MODE_STAGE = "Niveaux", MODE_ENDLESS = "Infini",
         BEST_SHORT = "REC. %s", BEST_FMT = "Record : %s", NO_BEST = "Pas encore de record",
-        SWAP_BTN = "Échange (S)", CEILING = "Plafond", CTRL_TIP = "CLG/Espace Tir\nCLD/S Échange",
+        SWAP_BTN = "Échange", CEILING = "Plafond", CTRL_TIP = "CLG Tir\nCLD Échange",
         STAGE_BONUS = "Bonus niveau", MAX_COMBO = "Combo max", SERVER_RANK = "Rang",
         UNRANKED = "Non classé", NEXT_STAGE = "Niveau suivant", RETRY = "Réessayer", PLAY_AGAIN = "Rejouer",
     },
     esES = {
         TITLE = "Bubble Shooter", MODE_STAGE = "Fases", MODE_ENDLESS = "Infinito",
         BEST_SHORT = "RÉC. %s", BEST_FMT = "Récord: %s", NO_BEST = "Aún sin récord",
-        SWAP_BTN = "Cambiar (S)", CEILING = "Techo", CTRL_TIP = "Izq/Espacio Tirar\nDer/S Cambiar",
+        SWAP_BTN = "Cambiar", CEILING = "Techo", CTRL_TIP = "Izq Tirar\nDer Cambiar",
         STAGE_BONUS = "Bono de fase", MAX_COMBO = "Combo máx.", SERVER_RANK = "Rango",
         UNRANKED = "Sin rango", NEXT_STAGE = "Siguiente fase", RETRY = "Reintentar", PLAY_AGAIN = "Jugar de nuevo",
     },
     ruRU = {
         TITLE = "Пузыри", MODE_STAGE = "Этапы", MODE_ENDLESS = "Бесконечно",
         BEST_SHORT = "РЕК. %s", BEST_FMT = "Рекорд: %s", NO_BEST = "Рекорда пока нет",
-        SWAP_BTN = "Смена (S)", CEILING = "Потолок", CTRL_TIP = "ЛКМ/Space Выстрел\nПКМ/S Смена",
+        SWAP_BTN = "Смена", CEILING = "Потолок", CTRL_TIP = "ЛКМ Выстрел\nПКМ Смена",
         STAGE_BONUS = "Бонус этапа", MAX_COMBO = "Макс. комбо", SERVER_RANK = "Ранг",
         UNRANKED = "Без ранга", NEXT_STAGE = "След. этап", RETRY = "Ещё раз", PLAY_AGAIN = "Сначала",
     },
     zhCN = {
         TITLE = "泡泡龙", MODE_STAGE = "关卡", MODE_ENDLESS = "无尽模式",
         BEST_SHORT = "最高 %s", BEST_FMT = "最高分：%s", NO_BEST = "暂无纪录",
-        SWAP_BTN = "切换 (S)", CEILING = "天花板", CTRL_TIP = "左键/Space 发射\n右键/S 切换",
+        SWAP_BTN = "切换", CEILING = "天花板", CTRL_TIP = "左键 发射\n右键 切换",
         STAGE_BONUS = "关卡奖励", MAX_COMBO = "最大连击", SERVER_RANK = "服务器排名",
         UNRANKED = "未上榜", NEXT_STAGE = "下一关", RETRY = "再试一次", PLAY_AGAIN = "重新开始",
     },
     zhTW = {
         TITLE = "泡泡龍", MODE_STAGE = "關卡", MODE_ENDLESS = "無盡模式",
         BEST_SHORT = "最高 %s", BEST_FMT = "最高分：%s", NO_BEST = "暫無紀錄",
-        SWAP_BTN = "切換 (S)", CEILING = "天花板", CTRL_TIP = "左鍵/Space 發射\n右鍵/S 切換",
+        SWAP_BTN = "切換", CEILING = "天花板", CTRL_TIP = "左鍵 發射\n右鍵 切換",
         STAGE_BONUS = "關卡獎勵", MAX_COMBO = "最大連擊", SERVER_RANK = "伺服器排名",
         UNRANKED = "未上榜", NEXT_STAGE = "下一關", RETRY = "再試一次", PLAY_AGAIN = "重新開始",
     },
@@ -2598,69 +2598,8 @@ function H.buildHud(area)
 end
 
 -- ===========================================================================
--- INPUT HANDLERS (KEYBOARD & GAMEPAD)
+-- INPUT HANDLERS (GAMEPAD; the mouse is on the board, the keyboard stays with the game)
 -- ===========================================================================
-function Game.OnKeyDown(a, b)
-    local key = H.extractInputArg(a, b)
-    if type(key) ~= "string" then return false end
-    local focusFn = rawget(_G, "GetCurrentKeyBoardFocus")
-    if type(focusFn) == "function" and focusFn() ~= nil then return false end
-    local g = rt.game
-    if not g then return false end
-
-    local upper = key:upper()
-
-    if H.isOverlayShown() then
-        if upper == "ENTER" then
-            if rt.overlayGuard <= 0 then
-                H.onOverlayConfirm()
-            end
-            return true
-        end
-        return false
-    end
-
-    if upper == "R" then
-        if type(MG.NewGame) == "function" then
-            MG.NewGame(false)
-        else
-            Game.Start(rt.level, rt.dailySeed)
-        end
-        return true
-    elseif upper == "LEFT" or upper == "A" then
-        rt.paused = false
-        rt.heldLeft = true
-        H.wakeLoop()
-        return true
-    elseif upper == "RIGHT" or upper == "D" then
-        rt.paused = false
-        rt.heldRight = true
-        H.wakeLoop()
-        return true
-    elseif upper == "SPACE" or upper == "UP" or upper == "W" then
-        H.doShoot()
-        return true
-    elseif upper == "S" or upper == "C" or upper == "LSHIFT" or upper == "RSHIFT" then
-        H.doSwap()
-        return true
-    end
-    return false
-end
-
-function Game.OnKeyUp(a, b)
-    local key = H.extractInputArg(a, b)
-    if type(key) ~= "string" then return false end
-    local upper = key:upper()
-    if upper == "LEFT" or upper == "A" then
-        rt.heldLeft = false
-        return true
-    elseif upper == "RIGHT" or upper == "D" then
-        rt.heldRight = false
-        return true
-    end
-    return false
-end
-
 function Game.OnGamePadDown(a, b)
     local btn = H.extractInputArg(a, b)
     if type(btn) ~= "string" then return false end

@@ -790,22 +790,23 @@ local function pruneBoard(boardKey, board)
         return
     end
     sort(list, comparatorForKind(kind))
+    -- the player's own characters always stay; the best of the others fill the remaining places
     local myName = Rankings.GetPlayerDisplayName()
-    local keep = {}
-    local keptMe = false
-    for i = 1, MAX_PLAYERS_PER_BOARD do
+    local keep, kept = {}, 0
+    for i = 1, #list do
         local e = list[i]
-        keep[e.name] = true
-        if e.name == myName then
-            keptMe = true
+        if e.own or e.name == myName then
+            keep[e.name] = true
+            kept = kept + 1
         end
     end
-    if not keptMe and board[myName] then
-        local dropped = list[MAX_PLAYERS_PER_BOARD]
-        if dropped then
-            keep[dropped.name] = nil
+    for i = 1, #list do
+        if kept >= MAX_PLAYERS_PER_BOARD then break end
+        local e = list[i]
+        if not keep[e.name] then
+            keep[e.name] = true
+            kept = kept + 1
         end
-        keep[myName] = true
     end
     for k in pairs(board) do
         if not keep[k] then
@@ -834,37 +835,33 @@ local function invalidateBoardCache(boardKey)
     end
 end
 
+local function hasOwnRecord(st, key, board, myName)
+    if st.own[key] ~= nil then return true end
+    if type(board) ~= "table" then return false end
+    if board[myName] ~= nil then return true end
+    for _, entry in pairs(board) do
+        if type(entry) == "table" and entry.own then return true end
+    end
+    return false
+end
+
+-- Makes room by dropping the emptiest board. A board with a record of the player is never dropped: false when only
+-- such boards are left, and the list then grows past MAX_BOARDS.
 local function evictOneBoard(st, protectedKey)
     local myName = Rankings.GetPlayerDisplayName()
     local victimKey = nil
-    local victimHasOwn = true
     local victimPlayers = huge
     for key, board in pairs(st.boards) do
-        if key ~= protectedKey then
-            local hasOwn = (st.own[key] ~= nil) or (type(board) == "table" and board[myName] ~= nil)
+        if key ~= protectedKey and not hasOwnRecord(st, key, board, myName) then
             local players = countValidEntries(boardKindOf(key), board)
-            local replace = false
-            if not victimKey then
-                replace = true
-            elseif victimHasOwn and not hasOwn then
-                replace = true
-            elseif victimHasOwn == hasOwn then
-                if players < victimPlayers then
-                    replace = true
-                elseif players == victimPlayers and key > victimKey then
-                    replace = true
-                end
-            end
-            if replace then
+            if not victimKey or players < victimPlayers or (players == victimPlayers and key > victimKey) then
                 victimKey = key
-                victimHasOwn = hasOwn
                 victimPlayers = players
             end
         end
     end
     if victimKey then
         st.boards[victimKey] = nil
-        st.own[victimKey] = nil
         invalidateBoardCache(victimKey)
         return true
     end
@@ -1560,6 +1557,58 @@ function Rankings.SubmitBubble(level, score, stageNum)
     notifyChange(boardKey)
     local rank, total = Rankings.GetMyRank(boardKey)
     return true, rank, total
+end
+
+-- A copy of all rankings, kept in the addon's own saved data next to the shared store.
+function Rankings.Snapshot()
+    local st = getStore()
+    local out = { boards = {}, own = {} }
+    for boardKey, board in pairs(st.boards) do
+        if isValidBoardKey(boardKey) and type(board) == "table" then
+            local kind, copy = boardKindOf(boardKey), {}
+            for name, entry in pairs(board) do
+                if isValidStoredEntry(kind, entry) and name == entry.name then
+                    copy[name] = copyEntry(kind, entry)
+                end
+            end
+            if next(copy) ~= nil then out.boards[boardKey] = copy end
+        end
+    end
+    for boardKey, entry in pairs(st.own) do
+        if isValidBoardKey(boardKey) and isValidStoredEntry(boardKindOf(boardKey), entry) then
+            out.own[boardKey] = copyEntry(boardKindOf(boardKey), entry)
+        end
+    end
+    return out
+end
+
+-- Puts a saved copy back. Only adds what is missing or better, so it never takes a record away.
+function Rankings.Restore(saved)
+    local st = getStore()
+    if type(saved) ~= "table" or saved == st then return end
+    for boardKey, from in pairs(type(saved.boards) == "table" and saved.boards or {}) do
+        if isValidBoardKey(boardKey) and type(from) == "table" then
+            local kind = boardKindOf(boardKey)
+            for name, entry in pairs(from) do
+                if isValidStoredEntry(kind, entry) and name == entry.name then
+                    local board = ensureBoard(st, boardKey, entry.own)
+                    if not board then break end
+                    local cur = board[name]
+                    if not isValidStoredEntry(kind, cur) or isBetterEntry(kind, entry, cur) then
+                        board[name] = copyEntry(kind, entry)
+                    end
+                end
+            end
+            if st.boards[boardKey] then pruneBoard(boardKey, st.boards[boardKey]) end
+        end
+    end
+    for boardKey, entry in pairs(type(saved.own) == "table" and saved.own or {}) do
+        if isValidBoardKey(boardKey) and isValidStoredEntry(boardKindOf(boardKey), entry)
+            and not isValidStoredEntry(boardKindOf(boardKey), st.own[boardKey]) then
+            st.own[boardKey] = copyEntry(boardKindOf(boardKey), entry)
+        end
+    end
+    invalidateBoardCache()
 end
 
 function Rankings.SeedFromLocal(bestTable)

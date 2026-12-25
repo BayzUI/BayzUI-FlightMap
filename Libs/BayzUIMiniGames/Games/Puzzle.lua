@@ -24,7 +24,6 @@ local tiles = {}
 local n, board, blank, moves
 local undoStack = {}
 local won, winSeq = false, 0
-local boardHovered = false
 
 local function playSfx(file)
     if type(MG.IsMuted) == "function" and MG.IsMuted() then return end
@@ -332,7 +331,6 @@ local function doSlideAction(pos)
         if solved() then
             won = true
             if peekOverlay then peekOverlay:Hide() end
-            if type(MG.SetKeyboardCapture) == "function" then pcall(MG.SetKeyboardCapture, false) end
             MG.Win({ detail = string.format(T("clearMovesFmt"), moves or 0) })
             layout()
             triggerWinFlash()
@@ -362,45 +360,9 @@ local function onClick(self)
     doSlideAction(self.pos)
 end
 
-function Game.OnKeyDown(key)
-    local focusFn = rawget(_G, "GetCurrentKeyBoardFocus")
-    if type(focusFn) == "function" and focusFn() ~= nil then return false end
-    if MG.IsFinished() or won or not (board and blank and n) then return false end
-    if type(key) ~= "string" then return false end
-    local u = key:upper()
-    if u == "Z" then
-        return doUndo()
-    end
-    local br, bc = rowCol(blank)
-    local target = nil
-    if u == "UP" or u == "W" then
-        if br < n - 1 then target = blank + n end
-    elseif u == "DOWN" or u == "S" then
-        if br > 0 then target = blank - n end
-    elseif u == "LEFT" or u == "A" then
-        if bc < n - 1 then target = blank + 1 end
-    elseif u == "RIGHT" or u == "D" then
-        if bc > 0 then target = blank - 1 end
-    else
-        return false
-    end
-    if target then
-        doSlideAction(target)
-    end
-    return true
-end
-
-local function syncHoverCapture(on)
-    boardHovered = on and true or false
-    if type(MG.SetKeyboardCapture) == "function" then
-        pcall(MG.SetKeyboardCapture, boardHovered and not won and not MG.IsFinished())
-    end
-end
-
 local function onEnter(self)
     self.hovered = true
     applyHover(self)
-    syncHoverCapture(true)
 end
 
 local function onLeave(self)
@@ -589,8 +551,6 @@ function Game.Build(area)
     undoBtn:SetScript("OnClick", function() doUndo() end)
 
     area:EnableMouse(true)
-    area:HookScript("OnEnter", function() syncHoverCapture(true) end)
-    area:HookScript("OnLeave", function() syncHoverCapture(false) end)
 end
 
 local function generateShuffledBoard(size, seed)
@@ -660,12 +620,10 @@ end
 
 function Game.OnDeselect()
     if peekOverlay then peekOverlay:Hide() end
-    syncHoverCapture(false)
 end
 
 function Game.OnHide()
     if peekOverlay then peekOverlay:Hide() end
-    syncHoverCapture(false)
 end
 
 function Game.Status()

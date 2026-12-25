@@ -377,12 +377,6 @@ local function isIconMode()
     return true
 end
 
-local function syncKeyboardCapture()
-    if type(MG.SetKeyboardCapture) ~= "function" then return end
-    local want = (grid ~= nil and selected ~= nil and not MG.IsFinished() and Game.area and Game.area:IsShown()) and true or false
-    pcall(MG.SetKeyboardCapture, want)
-end
-
 local function offset(k) return EDGE + k * CELL + (k - floor(k / 3)) * THIN + floor(k / 3) * THICK end
 
 local function setCellRim(cell, c, thick)
@@ -605,7 +599,6 @@ local function put(n, forceValue)
     local bad, any = conflicts()
     if emptyCount == 0 and not any then
         selected = nil
-        syncKeyboardCapture()
         paint()
         MG.Win()
         return true
@@ -641,7 +634,6 @@ local function doUndo()
         end
     end
     selected = i
-    syncKeyboardCapture()
     playSfx("IG_MAINMENU_OPTION_CHECKBOX_OFF")
     paint()
     return true
@@ -674,7 +666,6 @@ local function doHint()
     end
     if not target then return false end
     selected = target
-    syncKeyboardCapture()
     return put(solution[target], true)
 end
 
@@ -690,7 +681,6 @@ end
 local function onCellClick(self, button)
     if not grid then return end
     selected = self.index
-    syncKeyboardCapture()
     if button == "RightButton" then
         put(0, true)
     end
@@ -709,67 +699,6 @@ local function onPadClick(self)
     end
     if selected and grid and grid[selected] == n then n = 0 end
     put(n, true)
-end
-
-local ARROW_KEYS = {
-    UP    = { -1,  0 },
-    DOWN  = {  1,  0 },
-    LEFT  = {  0, -1 },
-    RIGHT = {  0,  1 },
-}
-
-local function parseKey(key)
-    if type(key) ~= "string" then return nil end
-    local u = key:upper()
-    local arrow = ARROW_KEYS[u]
-    if arrow then return "move", arrow[1], arrow[2] end
-    if u == "N" then return "notes" end
-    if u == "Z" then return "undo" end
-    if u == "H" then return "hint" end
-    if u == "BACKSPACE" or u == "DELETE" or u == "0" or u == "NUMPAD0" then
-        return "erase"
-    end
-    local d = u:match("^([1-9])$") or u:match("^NUMPAD([1-9])$")
-    if d then return "digit", tonumber(d) end
-    return nil
-end
-
-function Game.OnKeyDown(key)
-    local focusFn = rawget(_G, "GetCurrentKeyBoardFocus")
-    if type(focusFn) == "function" and focusFn() ~= nil then return false end
-    if not grid or MG.IsFinished() then return false end
-    local action, a, b = parseKey(key)
-    if not action then return false end
-    if action == "notes" then
-        Game.ToggleNotes()
-        return true
-    elseif action == "undo" then
-        doUndo()
-        return true
-    elseif action == "hint" then
-        doHint()
-        return true
-    elseif action == "move" then
-        if not selected then
-            selected = 41
-        else
-            local r = (ROW[selected] + a + 9) % 9
-            local c = (COL[selected] + b + 9) % 9
-            selected = r * 9 + c + 1
-        end
-        syncKeyboardCapture()
-        paint()
-        return true
-    elseif action == "erase" then
-        if not selected then return false end
-        put(0, true)
-        return true
-    elseif action == "digit" then
-        if not selected then return false end
-        put(a)
-        return true
-    end
-    return false
 end
 
 function Game.Build(area)
@@ -1161,7 +1090,6 @@ function Game.Start(level, seed)
     given, grid, solution, undoStack, selected, emptyCount = nil, nil, nil, {}, nil, 0
     notesMode = false
     resetNotes()
-    syncKeyboardCapture()
     refreshTexts()
     paint()
     job, jobLevel, jobSeed = coroutine.create(Game.Generate), level, seed
@@ -1170,20 +1098,16 @@ end
 
 function Game.OnSelect()
     refreshTexts()
-    syncKeyboardCapture()
 end
 
 function Game.OnShow()
     refreshTexts()
-    syncKeyboardCapture()
 end
 
 function Game.OnDeselect()
-    if type(MG.SetKeyboardCapture) == "function" then pcall(MG.SetKeyboardCapture, false) end
 end
 
 function Game.OnHide()
-    if type(MG.SetKeyboardCapture) == "function" then pcall(MG.SetKeyboardCapture, false) end
 end
 
 function Game.OnCombatStart()
