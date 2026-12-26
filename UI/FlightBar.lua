@@ -517,7 +517,7 @@ local function landingName()
         name = info and info.name
     end
     if (type(name) ~= "string" or name == "") and GetZoneText then name = GetZoneText() end
-    if type(name) ~= "string" or name == "" or (issecretvalue and issecretvalue(name)) then return nil end
+    if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) or name == "" then return nil end
     return name
 end
 
