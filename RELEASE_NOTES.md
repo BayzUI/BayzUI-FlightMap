@@ -1,7 +1,7 @@
-# v1.0.7
+# v1.0.8
 
 ### 한국어
-- 수정: 게임이 숨긴 값을 확인할 때 오류가 날 수 있던 곳을 고쳤습니다.
+- 추가: 아직 배우지 않은 비행 지점이 있는 지역에 들어가면 이름과 위치를 채팅으로 알려 줍니다. 그 대륙의 비행 조련사 창을 한 번 연 뒤부터 동작하며, 설정에서 끌 수 있습니다.
 
 ### English
-- Fixed: places that could raise an error when checking a value the game keeps hidden.
+- Added: a chat line with the name and position when you enter a zone with a flight point you have not learned. It works once you have opened a flight master on that continent. You can turn it off in the options.
