@@ -60,4 +60,5 @@ UI\FlightMapWindow.lua
 UI\LanguageDropdown.lua
 UI\OptionsWindow.lua
 UI\WorldMapPins.lua
+Modules\NewPathAlert.lua
 UI\WorldMapPinTemplate.xml

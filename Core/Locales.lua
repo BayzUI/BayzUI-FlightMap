@@ -1462,6 +1462,43 @@ for loc, tbl in pairs(mapNamesStrings) do
         for k, v in pairs(tbl) do dst[k] = v end
     end
 end
+local newPathText = {
+    OPT_NEWPATH = {
+        "Tell me about flight points I have not learned",
+        "안 배운 비행 지점 알림",
+        "Auf noch nicht gelernte Flugpunkte hinweisen",
+        "Signaler les points de vol non appris",
+        "Avisar de puntos de vuelo no aprendidos",
+        "Сообщать о неизученных пунктах полёта",
+        "提醒尚未学会的飞行点",
+        "提醒尚未學會的飛行點",
+    },
+    NEW_PATH_NEAR = {
+        "Flight point not learned in this zone: %s",
+        "이 지역에 아직 안 배운 비행 지점이 있습니다: %s",
+        "In diesem Gebiet noch nicht gelernter Flugpunkt: %s",
+        "Point de vol non appris dans cette zone : %s",
+        "Punto de vuelo sin aprender en esta zona: %s",
+        "В этой зоне есть неизученный пункт полёта: %s",
+        "本区域有尚未学会的飞行点：%s",
+        "本區域有尚未學會的飛行點：%s",
+    },
+}
+local newPathTip = {
+    "Writes one chat line with name and position when you enter a zone that has a flight point this character has not learned. Points of the other faction are left out, and each point is told once per login.",
+    "아직 안 배운 비행 지점이 있는 지역에 들어가면 이름과 위치를 채팅에 한 줄로 알립니다. 상대 진영 지점은 빼고, 지점마다 접속할 때 한 번만 알립니다.",
+    "Meldet Name und Position im Chat, wenn du ein Gebiet mit einem noch nicht gelernten Flugpunkt betrittst. Punkte der Gegenseite werden ausgelassen, jeder Punkt wird pro Anmeldung einmal gemeldet.",
+    "Écrit le nom et la position dans la discussion quand vous entrez dans une zone avec un point de vol non appris. Les points de l'autre faction sont exclus ; une fois par connexion.",
+    "Escribe nombre y posición en el chat al entrar en una zona con un punto de vuelo sin aprender. No incluye los de la otra facción; una vez por conexión.",
+    "Пишет в чат название и место, когда вы входите в зону с неизученным пунктом полёта. Пункты другой фракции не учитываются; один раз за вход в игру.",
+    "进入有未学会飞行点的区域时，在聊天中显示名称和位置。不包含敌对阵营，每次登录每个点只提示一次。",
+    "進入有未學會飛行點的區域時，在聊天中顯示名稱和位置。不包含敵對陣營，每次登入每個點只提示一次。",
+}
+for index, loc in ipairs({ "enUS", "koKR", "deDE", "frFR", "esES", "ruRU", "zhCN", "zhTW" }) do
+    for key, texts in pairs(newPathText) do LOCALES[loc][key] = texts[index] end
+    local tips = loc == "koKR" and FLIGHT_TIPS_KO or loc == "enUS" and FLIGHT_TIPS_EN or (ns.FLIGHT_TIPS_OTHER and ns.FLIGHT_TIPS_OTHER[loc])
+    if tips then tips.newPathAlert = newPathTip[index] end
+end
 FLIGHT_TIPS_KO.hideMapNames = mapNamesStrings.koKR.OPT_HIDE_NAMES_TIP
 FLIGHT_TIPS_EN.hideMapNames = mapNamesStrings.enUS.OPT_HIDE_NAMES_TIP
 FLIGHT_TIPS_KO.dungeonNames = mapNamesStrings.koKR.OPT_DUNGEONNAMES_TIP

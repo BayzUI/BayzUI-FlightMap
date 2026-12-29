@@ -2943,6 +2943,7 @@ function FlightMapWindow.constructMainFrame()
     titleText:SetText(titleStr)
     if ns.SmartRouter and ns.SmartRouter.CacheKnownNodes and mapID and ns.snap then
         ns.SmartRouter.CacheKnownNodes(mapID, ns.snap.list)
+        if ns.NewPathAlert then ns.NewPathAlert.Opened(mapID, ns.snap.list) end
     end
     renderFlightMapCanvas()
     return true

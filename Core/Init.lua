@@ -96,6 +96,7 @@ ns.defaults = {
     flightBarMiniGames = true,
     arrivalAlert      = true,
     soonAlert         = false,
+    newPathAlert      = true,
     soonAlertSeconds  = 15,
     confirmFlight     = false,
     worldMapFlights   = true,
