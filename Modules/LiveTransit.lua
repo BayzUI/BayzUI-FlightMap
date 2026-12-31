@@ -74,7 +74,9 @@ Transit.ROUTES = ROUTES
 
 local anchors = {}
 local lastSentAt = {}
-local lastZoneMap = nil
+local dockSeen = {}
+local lastCastAt = nil
+local BOARD_WINDOW = { boat = 240, zeppelin = 240, tram = 420 }
 local pinPool = {}
 local prefixReady = false
 local dockHud = nil
@@ -327,21 +329,56 @@ function Transit.NearbyDocks(mapID, x, y)
     return out
 end
 
+local DOCK_MAPS = {}
+for i = 1, #ROUTES do
+    DOCK_MAPS[ROUTES[i].a.mapID], DOCK_MAPS[ROUTES[i].b.mapID] = true, true
+end
+
+local function onTaxi()
+    if type(UnitOnTaxi) ~= "function" then return false end
+    local ok, on = pcall(UnitOnTaxi, "player")
+    return ok and not isSecret(on) and on == true
+end
+
+local function forgetDocks()
+    for id in pairs(dockSeen) do dockSeen[id] = nil end
+end
+
+-- An arrival counts only for someone who stood at the other dock a moment ago. A flight
+-- path, a hearthstone or a portal between the same two zones is not a boat.
+function Transit.TrackDock()
+    if not isEnabled() or not (C_Map and C_Map.GetBestMapForUnit) then return end
+    if onTaxi() then return forgetDocks() end
+    local ok, mapID = pcall(C_Map.GetBestMapForUnit, "player")
+    mapID = ok and safeNum(mapID) or nil
+    if not mapID or not DOCK_MAPS[floor(mapID)] then return end
+    local now = nowEpoch()
+    local near = Transit.NearbyDocks(playerMapPos())
+    for i = 1, #near do
+        dockSeen[near[i].route.id] = { side = near[i].side, at = now }
+    end
+end
+
 function Transit.OnZoneChanged()
     if not isEnabled() then return end
     local mapID, x, y = playerMapPos()
     if not mapID then return end
-    local prevMap = lastZoneMap
-    lastZoneMap = mapID
-    if prevMap and prevMap ~= mapID then
+    if onTaxi() then
+        forgetDocks()
+    else
+        local now = nowEpoch()
         for i = 1, #ROUTES do
             local r = ROUTES[i]
-            if r.a.mapID == prevMap and r.b.mapID == mapID then
-                Transit.RecordArrival(r.id, "b", nowEpoch(), "live")
-            elseif r.b.mapID == prevMap and r.a.mapID == mapID then
-                Transit.RecordArrival(r.id, "a", nowEpoch(), "live")
+            local seen = dockSeen[r.id]
+            local other = seen and (seen.side == "a" and "b" or "a")
+            if other and r[other].mapID == mapID then
+                dockSeen[r.id] = nil
+                if now - seen.at <= BOARD_WINDOW[r.kind] then
+                    Transit.RecordArrival(r.id, other, now, "live")
+                end
             end
         end
+        Transit.TrackDock()
     end
     Transit.UpdateDockHUD(mapID, x, y)
 end
@@ -525,8 +562,12 @@ end
 
 local evFrame = type(CreateFrame) == "function" and CreateFrame("Frame") or nil
 if evFrame then
-    for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_ADDON" }) do
+    for _, ev in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_ADDON",
+        "PLAYER_LEAVING_WORLD" }) do
         pcall(evFrame.RegisterEvent, evFrame, ev)
+    end
+    if type(evFrame.RegisterUnitEvent) == "function" then
+        pcall(evFrame.RegisterUnitEvent, evFrame, "UNIT_SPELLCAST_SUCCEEDED", "player")
     end
     evFrame:SetScript("OnEvent", function(_, ev, ...)
         if ev == "PLAYER_LOGIN" then
@@ -534,12 +575,17 @@ if evFrame then
             loadSaved()
         elseif ev == "CHAT_MSG_ADDON" then
             Transit.OnAddonMessage(...)
+        elseif ev == "UNIT_SPELLCAST_SUCCEEDED" then
+            lastCastAt = nowEpoch()
+        elseif ev == "PLAYER_LEAVING_WORLD" then
+            if lastCastAt and nowEpoch() - lastCastAt <= 3 then forgetDocks() end
         else
             Transit.OnZoneChanged()
         end
     end)
     if C_Timer and type(C_Timer.NewTicker) == "function" then
         pcall(C_Timer.NewTicker, 1.0, function()
+            Transit.TrackDock()
             if dockHud and dockHud:IsShown() then Transit.UpdateDockHUD() end
         end)
     end
